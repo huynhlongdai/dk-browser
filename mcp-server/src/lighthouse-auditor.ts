@@ -67,26 +67,31 @@ export async function runLighthouseAudit(options: AuditOptions): Promise<string>
     args.push("--skip-autolaunch-chrome");
   }
 
-  // Find lighthouse binary
+  // Find lighthouse binary — dist/lighthouse-auditor.js → ../node_modules/.bin/lighthouse
   const lhPaths = [
-    new URL("../../node_modules/.bin/lighthouse", import.meta.url).pathname,
-    new URL("../../../node_modules/.bin/lighthouse", import.meta.url).pathname,
+    new URL("../node_modules/.bin/lighthouse", import.meta.url).pathname,   // dist/ → node_modules/
+    new URL("../../node_modules/.bin/lighthouse", import.meta.url).pathname, // src/ → node_modules/
   ];
-  const lhBin = lhPaths.find(p => existsSync(p)) ?? "lighthouse";
+  const foundBin = lhPaths.find(p => existsSync(p));
+  const lhBin = foundBin ?? "npx";
+  const lhArgs = foundBin ? args : ["lighthouse", ...args];
 
   let stdout: string;
   try {
     const result = await Promise.race([
-      execFileAsync(lhBin, args, { maxBuffer: 20 * 1024 * 1024, encoding: "utf8" }),
+      execFileAsync(lhBin, lhArgs, { maxBuffer: 20 * 1024 * 1024, encoding: "utf8" }),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Lighthouse timed out")), timeout)),
     ]) as Awaited<ReturnType<typeof execFileAsync>>;
     stdout = result.stdout as string;
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e);
     if (msg.includes("timed out")) throw new Error("Lighthouse audit timed out. Try a simpler URL or fewer categories.");
-    // If the error includes JSON, it may still have partial results
+    if (msg.includes("ERR_CONNECTION_REFUSED") || msg.includes("net::ERR_CONNECTION_REFUSED")) throw new Error(`Cannot connect to ${url} — is the server running?`);
+    if (msg.includes("ERR_NAME_NOT_RESOLVED")) throw new Error(`Cannot resolve hostname for ${url} — check the URL.`);
+    if (msg.includes("ENOENT")) throw new Error("Lighthouse binary not found. Run: cd mcp-server && npm install");
+    // If the error includes partial JSON results, use them
     const jsonMatch = msg.match(/\{[\s\S]+"requestedUrl"/);
-    if (!jsonMatch) throw new Error(`Lighthouse failed: ${msg.slice(0, 500)}`);
+    if (!jsonMatch) throw new Error(`Lighthouse failed: ${msg.split("\n").filter((l: string) => !l.match(/^\d{4}-\d{2}-\d{2}T/)).slice(0, 3).join(" | ")}`);
     stdout = jsonMatch[0];
   }
 

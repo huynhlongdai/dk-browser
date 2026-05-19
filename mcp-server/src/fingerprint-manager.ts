@@ -125,14 +125,17 @@ const UA_POOLS: Record<Exclude<FingerprintPlatform, "auto">, UAEntry[]> = {
   "desktop-mac": [
     { ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36", platform: "MacIntel", oscpu: "Intel Mac OS X 10_15_7", appVersion: "5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36", platformType: "desktop-mac", isMobile: false, vendor: "Google Inc.", maxTouchPoints: 0 },
     { ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36", platform: "MacIntel", oscpu: "Intel Mac OS X 10_15_7", appVersion: "5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36", platformType: "desktop-mac", isMobile: false, vendor: "Google Inc.", maxTouchPoints: 0 },
+    { ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Safari/605.1.15", platform: "MacIntel", oscpu: "Intel Mac OS X 10_15_7", appVersion: "5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15", platformType: "desktop-mac", isMobile: false, vendor: "Apple Computer, Inc.", maxTouchPoints: 0 },
   ],
   "desktop-windows": [
     { ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36", platform: "Win32", oscpu: "Windows NT 10.0; Win64; x64", appVersion: "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", platformType: "desktop-windows", isMobile: false, vendor: "Google Inc.", maxTouchPoints: 0 },
     { ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36 Edg/135.0.0.0", platform: "Win32", oscpu: "Windows NT 10.0; Win64; x64", appVersion: "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", platformType: "desktop-windows", isMobile: false, vendor: "Google Inc.", maxTouchPoints: 0 },
     { ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36 Edg/136.0.0.0", platform: "Win32", oscpu: "Windows NT 10.0; Win64; x64", appVersion: "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", platformType: "desktop-windows", isMobile: false, vendor: "Google Inc.", maxTouchPoints: 0 },
+    { ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:136.0) Gecko/20100101 Firefox/136.0", platform: "Win32", oscpu: "Windows NT 10.0; Win64; x64", appVersion: "5.0 (Windows)", platformType: "desktop-windows", isMobile: false, vendor: "", maxTouchPoints: 0 },
   ],
   "desktop-linux": [
     { ua: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36", platform: "Linux x86_64", oscpu: "Linux x86_64", appVersion: "5.0 (X11; Linux x86_64) AppleWebKit/537.36", platformType: "desktop-linux", isMobile: false, vendor: "Google Inc.", maxTouchPoints: 0 },
+    { ua: "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:136.0) Gecko/20100101 Firefox/136.0", platform: "Linux x86_64", oscpu: "Linux x86_64", appVersion: "5.0 (X11)", platformType: "desktop-linux", isMobile: false, vendor: "", maxTouchPoints: 0 },
   ],
   "mobile-android": [
     { ua: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.6478.122 Mobile Safari/537.36", platform: "Linux armv8l", oscpu: "Linux armv8l", appVersion: "5.0 (Linux; Android 14; Pixel 8)", platformType: "mobile-android", isMobile: true, vendor: "Google Inc.", maxTouchPoints: 5 },
@@ -149,83 +152,44 @@ const UA_POOLS: Record<Exclude<FingerprintPlatform, "auto">, UAEntry[]> = {
   ],
 };
 
-interface WebGLEntry {
-  vendor: string; renderer: string; unmaskedVendor: string; unmaskedRenderer: string;
-  shadingLanguageVersion: string; version: string;
-}
-
-const WEBGL_POOLS: Record<Exclude<FingerprintPlatform, "auto">, WebGLEntry[]> = {
-  "desktop-mac": [
-    { vendor: "Google Inc. (Apple)", renderer: "ANGLE (Apple, Apple M2 Pro, OpenGL 4.1)",
-      unmaskedVendor: "Apple", unmaskedRenderer: "Apple M2 Pro",
-      shadingLanguageVersion: "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
-      version: "WebGL 2.0 (OpenGL ES 3.0 Chromium)" },
-    { vendor: "Google Inc. (Apple)", renderer: "ANGLE (Apple, Apple M1, OpenGL 4.1)",
-      unmaskedVendor: "Apple", unmaskedRenderer: "Apple M1",
-      shadingLanguageVersion: "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
-      version: "WebGL 2.0 (OpenGL ES 3.0 Chromium)" },
-    { vendor: "Google Inc. (Apple)", renderer: "ANGLE (Apple, Apple M3, OpenGL 4.1)",
-      unmaskedVendor: "Apple", unmaskedRenderer: "Apple M3",
-      shadingLanguageVersion: "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
-      version: "WebGL 2.0 (OpenGL ES 3.0 Chromium)" },
-    { vendor: "Google Inc. (Apple)", renderer: "ANGLE (Apple, Apple M4, OpenGL 4.1)",
-      unmaskedVendor: "Apple", unmaskedRenderer: "Apple M4",
-      shadingLanguageVersion: "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
-      version: "WebGL 2.0 (OpenGL ES 3.0 Chromium)" },
-  ],
-  "desktop-windows": [
-    { vendor: "Google Inc. (NVIDIA Corporation)", renderer: "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4070/PCIe/SSE2, OpenGL 4.6.0)",
-      unmaskedVendor: "NVIDIA Corporation", unmaskedRenderer: "NVIDIA GeForce RTX 4070/PCIe/SSE2",
-      shadingLanguageVersion: "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
-      version: "WebGL 2.0 (OpenGL ES 3.0 Chromium)" },
-    { vendor: "Google Inc. (NVIDIA Corporation)", renderer: "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3070/PCIe/SSE2, OpenGL 4.6.0)",
-      unmaskedVendor: "NVIDIA Corporation", unmaskedRenderer: "NVIDIA GeForce RTX 3070/PCIe/SSE2",
-      shadingLanguageVersion: "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
-      version: "WebGL 2.0 (OpenGL ES 3.0 Chromium)" },
-    { vendor: "Google Inc. (Intel)", renderer: "ANGLE (Intel, Intel(R) UHD Graphics 770 Direct3D11 vs_5_0 ps_5_0, D3D11)",
-      unmaskedVendor: "Intel", unmaskedRenderer: "Intel(R) UHD Graphics 770 Direct3D11",
-      shadingLanguageVersion: "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
-      version: "WebGL 2.0 (OpenGL ES 3.0 Chromium)" },
-    { vendor: "Google Inc. (Intel)", renderer: "ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0, D3D11)",
-      unmaskedVendor: "Intel", unmaskedRenderer: "Intel(R) UHD Graphics 630 Direct3D11",
-      shadingLanguageVersion: "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
-      version: "WebGL 2.0 (OpenGL ES 3.0 Chromium)" },
-    { vendor: "Google Inc. (AMD)", renderer: "ANGLE (AMD, AMD Radeon RX 6700 XT Direct3D11 vs_5_0 ps_5_0, D3D11)",
-      unmaskedVendor: "AMD", unmaskedRenderer: "AMD Radeon RX 6700 XT",
-      shadingLanguageVersion: "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
-      version: "WebGL 2.0 (OpenGL ES 3.0 Chromium)" },
-  ],
-  "desktop-linux": [
-    { vendor: "Google Inc. (Intel Open Source Technology Center)", renderer: "Mesa Intel(R) UHD Graphics 620 (KBL GT2)",
-      unmaskedVendor: "Intel Open Source Technology Center", unmaskedRenderer: "Mesa Intel(R) UHD Graphics 620 (KBL GT2)",
-      shadingLanguageVersion: "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
-      version: "WebGL 2.0 (OpenGL ES 3.0 Chromium)" },
-    { vendor: "Google Inc. (Mesa/X.org)", renderer: "ANGLE (Mesa/X.org, llvmpipe (LLVM 15.0.6, 256 bits), OpenGL 4.5)",
-      unmaskedVendor: "Mesa/X.org", unmaskedRenderer: "llvmpipe (LLVM 15.0.6, 256 bits)",
-      shadingLanguageVersion: "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
-      version: "WebGL 2.0 (OpenGL ES 3.0 Chromium)" },
-  ],
-  "mobile-android": [
-    { vendor: "Google Inc. (Qualcomm)", renderer: "ANGLE (Qualcomm, Adreno (TM) 730, OpenGL ES 3.2)",
-      unmaskedVendor: "Qualcomm", unmaskedRenderer: "Adreno (TM) 730",
-      shadingLanguageVersion: "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
-      version: "WebGL 2.0 (OpenGL ES 3.0 Chromium)" },
-    { vendor: "Google Inc. (ARM)", renderer: "ANGLE (ARM, Mali-G715-Immortalis MC11, OpenGL ES 3.2)",
-      unmaskedVendor: "ARM", unmaskedRenderer: "Mali-G715-Immortalis MC11",
-      shadingLanguageVersion: "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
-      version: "WebGL 2.0 (OpenGL ES 3.0 Chromium)" },
-  ],
-  "mobile-ios": [
-    { vendor: "Apple Inc.", renderer: "Apple A17 Pro GPU",
-      unmaskedVendor: "Apple Inc.", unmaskedRenderer: "Apple A17 Pro GPU",
-      shadingLanguageVersion: "WebGL GLSL ES 3.00",
-      version: "WebGL 2.0" },
-    { vendor: "Apple Inc.", renderer: "Apple A16 Bionic GPU",
-      unmaskedVendor: "Apple Inc.", unmaskedRenderer: "Apple A16 Bionic GPU",
-      shadingLanguageVersion: "WebGL GLSL ES 3.00",
-      version: "WebGL 2.0" },
-  ],
-};
+const WEBGL_POOL = [
+  {
+    vendor: "Google Inc. (Apple)", renderer: "ANGLE (Apple, Apple M2 Pro, OpenGL 4.1)",
+    unmaskedVendor: "Apple", unmaskedRenderer: "Apple M2 Pro",
+    shadingLanguageVersion: "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+    version: "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+  },
+  {
+    vendor: "Google Inc. (Apple)", renderer: "ANGLE (Apple, Apple M1, OpenGL 4.1)",
+    unmaskedVendor: "Apple", unmaskedRenderer: "Apple M1",
+    shadingLanguageVersion: "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+    version: "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+  },
+  {
+    vendor: "Google Inc. (NVIDIA Corporation)", renderer: "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3070/PCIe/SSE2, OpenGL 4.6.0)",
+    unmaskedVendor: "NVIDIA Corporation", unmaskedRenderer: "NVIDIA GeForce RTX 3070/PCIe/SSE2",
+    shadingLanguageVersion: "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+    version: "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+  },
+  {
+    vendor: "Google Inc. (Intel)", renderer: "ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    unmaskedVendor: "Intel", unmaskedRenderer: "Intel(R) UHD Graphics 630 Direct3D11",
+    shadingLanguageVersion: "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+    version: "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+  },
+  {
+    vendor: "Google Inc. (AMD)", renderer: "ANGLE (AMD, AMD Radeon RX 6700 XT Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    unmaskedVendor: "AMD", unmaskedRenderer: "AMD Radeon RX 6700 XT",
+    shadingLanguageVersion: "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+    version: "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+  },
+  {
+    vendor: "Google Inc. (Apple)", renderer: "ANGLE (Apple, Apple M3, OpenGL 4.1)",
+    unmaskedVendor: "Apple", unmaskedRenderer: "Apple M3",
+    shadingLanguageVersion: "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+    version: "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+  },
+];
 
 const SCREEN_POOL = [
   { width: 2560, height: 1440, colorDepth: 30, pixelDepth: 30, pixelRatio: 2 },
@@ -268,7 +232,7 @@ function generateFingerprint(
     platformType === "auto" ? pickFrom(ALL_PLATFORMS, rng) : platformType;
 
   const uaEntry: UAEntry = pickFrom(UA_POOLS[resolvedPlatform], rng);
-  const webgl = pickFrom(WEBGL_POOLS[resolvedPlatform], rng);
+  const webgl = pickFrom(WEBGL_POOL, rng);
 
   // Screen: mobile platforms use smaller screens
   const mobileScreens = SCREEN_POOL.filter(s => s.width <= 430);
@@ -371,71 +335,19 @@ export class FingerprintManager {
       ? this.generate(profileId, platform)
       : this.get(profileId);
 
-    // Derive UA Client Hints metadata from the UA string
-    const chromeMatch = fp.userAgent.match(/Chrome\/([\d.]+)/);
-    const chromeMajor = chromeMatch?.[1]?.split(".")[0] ?? null;
-    const chromeFull  = chromeMatch?.[1] ?? null;
-    const isChrome = chromeMajor !== null;
-    const isEdge = /Edg\//.test(fp.userAgent);
-    const chromeBrandName = isEdge ? "Microsoft Edge" : "Google Chrome";
-
-    const uadPlatform = fp.platform === "Win32"    ? "Windows"
-                      : fp.platform === "MacIntel"  ? "macOS"
-                      : fp.platform === "iPhone"    ? "iOS"
-                      : fp.platform === "iPad"      ? "iOS"
-                      : fp.platform.startsWith("Linux") ? "Linux"
-                      : "macOS";
-    const uadPlatformVer = fp.platform === "Win32"   ? "10.0.0"
-                         : fp.platform === "MacIntel" ? "10.15.7"
-                         : fp.platform === "iPhone"   ? "18.4"
-                         : fp.platform === "iPad"     ? "18.4"
-                         : "14.0.0";
-
-    // Build CDP UA metadata (only for Chrome UAs — Firefox/Safari don't expose Client Hints)
-    const userAgentMetadata = isChrome ? {
-      brands: [
-        { brand: "Not A;Brand",    version: "8"           },
-        { brand: "Chromium",       version: chromeMajor!  },
-        { brand: chromeBrandName,  version: chromeMajor!  },
-      ],
-      fullVersionList: [
-        { brand: "Not A;Brand",    version: "8.0.0.0"    },
-        { brand: "Chromium",       version: chromeFull!  },
-        { brand: chromeBrandName,  version: chromeFull!  },
-      ],
-      platform:        uadPlatform,
-      platformVersion: uadPlatformVer,
-      architecture:    fp.isMobile ? "arm" : "x86",
-      model:           "",
-      mobile:          fp.isMobile,
-      bitness:         "64",
-      wow64:           false,
-    } : undefined;
-
-    // UA override via CDP (with Client Hints metadata for Chrome UAs)
+    // UA override via CDP
     await client.send("Emulation.setUserAgentOverride", {
-      userAgent:         fp.userAgent,
-      platform:          fp.platform,
-      acceptLanguage:    fp.languages.join(","),
-      ...(userAgentMetadata ? { userAgentMetadata } : {}),
+      userAgent: fp.userAgent,
+      platform: fp.platform,
+      acceptLanguage: fp.languages.join(","),
     });
 
-    // Remove any previously registered scripts (e.g. stealth script) to avoid conflicts
+    // Inject JS before all page scripts
     await client.send("Page.enable", {});
-    for (const id of client.registeredScriptIds) {
-      try {
-        await client.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: id });
-      } catch { /* ignore if already gone */ }
-    }
-    client.registeredScriptIds = [];
-
-    // Inject comprehensive fingerprint + stealth script before all page scripts
-    const fpResult = await client.send("Page.addScriptToEvaluateOnNewDocument", {
+    await client.send("Page.addScriptToEvaluateOnNewDocument", {
       source: buildFingerprintScript(fp),
-    }) as { identifier: string };
-    if (fpResult?.identifier) {
-      client.registeredScriptIds.push(fpResult.identifier);
-    }
+      worldName: "main",
+    });
 
     return fp;
   }
@@ -452,40 +364,13 @@ function buildFingerprintScript(fp: AntiDetectFingerprint): string {
   const fonts = JSON.stringify(fp.fonts);
   const mediaDevices = JSON.stringify(fp.mediaDevices);
 
-  const uaStr = fp.userAgent;
-  const chromeVerMatch = uaStr.match(/Chrome\/([\d]+)/);
-  const chromeMajor = chromeVerMatch ? chromeVerMatch[1] : "136";
-  const chromeFull  = uaStr.match(/Chrome\/([\d.]+)/)?.[1] ?? "136.0.0.0";
-  const uadPlatform = fp.platform === "Win32" ? "Windows"
-                    : fp.platform === "MacIntel" ? "macOS"
-                    : fp.platform.startsWith("Linux") ? "Linux"
-                    : fp.platform === "iPhone" || fp.platform === "iPad" ? "iOS"
-                    : "macOS";
-  const uadPlatformVer = fp.platform === "Win32" ? "10.0.0"
-                       : fp.platform === "MacIntel" ? "10.15.7"
-                       : "14.0.0";
-
   return `
 (function() {
-  window.__DK_FP_PROBE = ${Date.now()};
   'use strict';
-
-  // ── [0] Function.prototype.toString — make patches look native ─────────
-  const __nativeFns = new WeakSet();
-  const __origFnStr = Function.prototype.toString;
-  const __patchedStr = function toString() {
-    if (__nativeFns.has(this)) return 'function ' + (this.name || '') + '() { [native code] }';
-    return __origFnStr.call(this);
-  };
-  Object.defineProperty(__patchedStr, 'name', { value: 'toString', configurable: true });
-  Object.defineProperty(Function.prototype, 'toString', { value: __patchedStr, configurable: true, writable: true });
-  __nativeFns.add(__patchedStr);
-
-  const __markNative = (fn) => { __nativeFns.add(fn); return fn; };
 
   // ── [1] Remove webdriver / cdc_ automation artifacts ──────────────────
   try {
-    Object.defineProperty(navigator, 'webdriver', { get: __markNative(() => undefined), configurable: true });
+    Object.defineProperty(navigator, 'webdriver', { get: () => undefined, configurable: true });
   } catch(e) {}
   try {
     const guard = Object.defineProperty;
@@ -493,7 +378,6 @@ function buildFingerprintScript(fp: AntiDetectFingerprint): string {
       if (typeof prop === 'string' && (prop.startsWith('cdc_') || prop.startsWith('$cdc_'))) return obj;
       return guard.call(this, obj, prop, desc);
     };
-    __markNative(Object.defineProperty);
   } catch(e) {}
 
   // ── [2] chrome runtime object ─────────────────────────────────────────
@@ -531,63 +415,8 @@ function buildFingerprintScript(fp: AntiDetectFingerprint): string {
     appVersion:          ${JSON.stringify(fp.appVersion)},
   };
   for (const [k, v] of Object.entries(navProps)) {
-    try { Object.defineProperty(navigator, k, { get: __markNative(() => v), configurable: true }); } catch(e) {}
+    try { Object.defineProperty(navigator, k, { get: () => v, configurable: true }); } catch(e) {}
   }
-
-  // ── userAgentData (UA Client Hints) ──────────────────────────────────
-  // CDP userAgentMetadata handles this at a lower level for Chrome UAs.
-  // JS-level patch covers edge cases and Firefox UA (hide the API entirely).
-  try {
-    const __isChrome = new RegExp('Chrome/').test(${JSON.stringify(fp.userAgent)});
-    if (!__isChrome && typeof NavigatorUAData !== 'undefined') {
-      // Firefox UA: hide userAgentData so browser doesn't leak real Chrome version
-      Object.defineProperty(Navigator.prototype, 'userAgentData',
-        { get: __markNative(() => undefined), configurable: true });
-    } else if (__isChrome && typeof NavigatorUAData !== 'undefined') {
-      // Chrome/Edge UA: override brands/platform on the prototype to match CDP values
-      const __isEdge = new RegExp('Edg/').test(${JSON.stringify(fp.userAgent)});
-      const __brands = __isEdge ? [
-        { brand: 'Not A;Brand',   version: '8'           },
-        { brand: 'Chromium',      version: '${chromeMajor}' },
-        { brand: 'Microsoft Edge', version: '${chromeMajor}' },
-      ] : [
-        { brand: 'Not A;Brand',   version: '8'           },
-        { brand: 'Chromium',      version: '${chromeMajor}' },
-        { brand: 'Google Chrome', version: '${chromeMajor}' },
-      ];
-      const __fullList = __isEdge ? [
-        { brand: 'Not A;Brand',   version: '8.0.0.0'    },
-        { brand: 'Chromium',      version: '${chromeFull}' },
-        { brand: 'Microsoft Edge', version: '${chromeFull}' },
-      ] : [
-        { brand: 'Not A;Brand',   version: '8.0.0.0'    },
-        { brand: 'Chromium',      version: '${chromeFull}' },
-        { brand: 'Google Chrome', version: '${chromeFull}' },
-      ];
-      try {
-        Object.defineProperty(NavigatorUAData.prototype, 'brands',
-          { get: __markNative(() => __brands), configurable: true });
-        Object.defineProperty(NavigatorUAData.prototype, 'platform',
-          { get: __markNative(() => '${uadPlatform}'), configurable: true });
-        Object.defineProperty(NavigatorUAData.prototype, 'mobile',
-          { get: __markNative(() => ${fp.isMobile}), configurable: true });
-        const origHEV = NavigatorUAData.prototype.getHighEntropyValues;
-        NavigatorUAData.prototype.getHighEntropyValues = __markNative(function(hints) {
-          const map = {
-            brands: __brands, fullVersionList: __fullList,
-            mobile: ${fp.isMobile}, platform: '${uadPlatform}',
-            platformVersion: '${uadPlatformVer}',
-            architecture: '${fp.isMobile ? "arm" : "x86"}',
-            model: '', uaFullVersion: '${chromeFull}',
-            bitness: '64', wow64: false,
-          };
-          return Promise.resolve(Object.fromEntries(
-            (hints || []).map((h) => [h, map[h]])
-          ));
-        });
-      } catch(e2) {}
-    }
-  } catch(e) {}
 
   // Plugins
   try {
@@ -649,85 +478,62 @@ function buildFingerprintScript(fp: AntiDetectFingerprint): string {
     try { Object.defineProperty(window, 'devicePixelRatio', { get:()=>SR.pr, configurable:true }); } catch(e) {}
   } catch(e) {}
 
-  // ── [5] Canvas noise — temp canvas approach, original canvas unchanged ──
+  // ── [5] Canvas noise — unique seed per profile, stable per session ────
   try {
     const CSEED = ${fp.canvasSeed};
-    // Deterministic per-pixel noise based on seed (not random per call)
-    const noise = (x, y) => (Math.imul(x ^ CSEED, y * 2654435761) >>> 28) < 2 ? 1 : 0;
-
-    const __origToDataURL   = HTMLCanvasElement.prototype.toDataURL;
-    const __origToBlob      = HTMLCanvasElement.prototype.toBlob;
-    const __origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
-
-    // Build a noisy copy WITHOUT touching the original canvas
-    const __noisyCanvas = (src) => {
-      if (src.width < 8 || src.height < 8) return src;
-      try {
-        const tmp = document.createElement('canvas');
-        tmp.width = src.width; tmp.height = src.height;
-        const tctx = tmp.getContext('2d');
-        tctx.drawImage(src, 0, 0);
-        const id = __origGetImageData.call(tctx, 0, 0, src.width, src.height);
-        const d = id.data, w = src.width;
-        for (let i = 0; i < d.length; i += 4) {
-          const n = noise((i >> 2) % w, (i >> 2) / w | 0);
-          if (n) { d[i] = Math.min(255, d[i]+n); d[i+1] = Math.min(255, d[i+1]+n); }
+    const noise = (x, y) => ((x * 3 + y * 7 + CSEED) & 0xFF) < 4 ? 1 : 0;
+    const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
+    const origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
+    HTMLCanvasElement.prototype.toDataURL = function(type, q) {
+      const ctx = this.getContext('2d');
+      if (ctx && this.width > 16 && this.height > 16) {
+        const id = ctx.getImageData(0, 0, this.width, this.height);
+        for (let i = 0; i < id.data.length; i+=4) {
+          const px = (i/4)%this.width, py = Math.floor((i/4)/this.width);
+          id.data[i]   = Math.min(255, id.data[i]   + noise(px,py));
+          id.data[i+1] = Math.min(255, id.data[i+1] + noise(px+1,py));
+          id.data[i+2] = Math.min(255, id.data[i+2] + noise(px,py+1));
         }
-        tctx.putImageData(id, 0, 0);
-        return tmp;
-      } catch(e) { return src; }
+        ctx.putImageData(id, 0, 0);
+      }
+      return origToDataURL.call(this, type, q);
     };
-
-    HTMLCanvasElement.prototype.toDataURL = __markNative(function(type, q) {
-      return __origToDataURL.call(__noisyCanvas(this), type, q);
-    });
-
-    HTMLCanvasElement.prototype.toBlob = __markNative(function(cb, type, q) {
-      return __origToBlob.call(__noisyCanvas(this), cb, type, q);
-    });
-
-    // getImageData: apply same deterministic noise (consistent with toDataURL)
-    CanvasRenderingContext2D.prototype.getImageData = __markNative(function(x, y, w, h) {
-      const id = __origGetImageData.call(this, x, y, w, h);
-      const d = id.data;
-      for (let i = 0; i < d.length; i += 4) {
-        const n = noise((i >> 2) % w + x, ((i >> 2) / w | 0) + y);
-        if (n) { d[i] = Math.min(255, d[i]+n); d[i+1] = Math.min(255, d[i+1]+n); }
+    CanvasRenderingContext2D.prototype.getImageData = function(x, y, w, h) {
+      const id = origGetImageData.call(this, x, y, w, h);
+      for (let i = 0; i < id.data.length; i+=4) {
+        const px = (i/4)%w, py = Math.floor((i/4)/w);
+        id.data[i]   = Math.min(255, id.data[i]   + noise(px,py));
+        id.data[i+1] = Math.min(255, id.data[i+1] + noise(px+1,py));
+        id.data[i+2] = Math.min(255, id.data[i+2] + noise(px,py+1));
       }
       return id;
-    });
+    };
   } catch(e) {}
 
   // ── [6] WebGL fingerprint ─────────────────────────────────────────────
   try {
     const GL_VENDOR=0x1F00, GL_RENDERER=0x1F01, UNMASKED_V=0x9245, UNMASKED_R=0x9246;
     const GL_VERSION=0x1F02, SHADING_LANG=0x8B8C;
-    // Fake WEBGL_debug_renderer_info extension — returning null is a detection signal
-    const __fakeDebugExt = Object.freeze({
-      UNMASKED_VENDOR_WEBGL:   0x9245,
-      UNMASKED_RENDERER_WEBGL: 0x9246,
-    });
     const patchGetParam = (proto) => {
       const orig = proto.getParameter;
-      proto.getParameter = __markNative(function(p) {
-        if (p===GL_VENDOR)    return ${JSON.stringify(w.vendor)};
-        if (p===GL_RENDERER)  return ${JSON.stringify(w.renderer)};
-        if (p===UNMASKED_V)   return ${JSON.stringify(w.unmaskedVendor)};
-        if (p===UNMASKED_R)   return ${JSON.stringify(w.unmaskedRenderer)};
-        if (p===GL_VERSION)   return ${JSON.stringify(w.version)};
+      proto.getParameter = function(p) {
+        if (p===GL_VENDOR)   return ${JSON.stringify(w.vendor)};
+        if (p===GL_RENDERER) return ${JSON.stringify(w.renderer)};
+        if (p===UNMASKED_V)  return ${JSON.stringify(w.unmaskedVendor)};
+        if (p===UNMASKED_R)  return ${JSON.stringify(w.unmaskedRenderer)};
+        if (p===GL_VERSION)  return ${JSON.stringify(w.version)};
         if (p===SHADING_LANG) return ${JSON.stringify(w.shadingLanguageVersion)};
         return orig.call(this, p);
-      });
+      };
     };
     patchGetParam(WebGLRenderingContext.prototype);
     if (typeof WebGL2RenderingContext !== 'undefined') patchGetParam(WebGL2RenderingContext.prototype);
     const patchExt = (proto) => {
       const orig = proto.getExtension;
-      proto.getExtension = __markNative(function(name) {
-        // Return fake extension object (not null) to avoid "blocked extension" signal
-        if (name === 'WEBGL_debug_renderer_info') return __fakeDebugExt;
+      proto.getExtension = function(name) {
+        if (name === 'WEBGL_debug_renderer_info') return null;
         return orig.call(this, name);
-      });
+      };
     };
     patchExt(WebGLRenderingContext.prototype);
     if (typeof WebGL2RenderingContext !== 'undefined') patchExt(WebGL2RenderingContext.prototype);
@@ -739,12 +545,12 @@ function buildFingerprintScript(fp: AntiDetectFingerprint): string {
     const patchAudio = (Cls) => {
       if (!Cls) return;
       const orig = Cls.prototype.createAnalyser;
-      Cls.prototype.createAnalyser = __markNative(function() {
+      Cls.prototype.createAnalyser = function() {
         const a = orig.call(this);
         const o = a.getFloatFrequencyData.bind(a);
-        a.getFloatFrequencyData = __markNative(function(arr) { o(arr); for(let i=0;i<arr.length;i++) arr[i]+=ADRIFT; });
+        a.getFloatFrequencyData = function(arr) { o(arr); for(let i=0;i<arr.length;i++) arr[i]+=ADRIFT; };
         return a;
-      });
+      };
     };
     patchAudio(AudioContext);
     patchAudio(window.OfflineAudioContext);
@@ -755,7 +561,8 @@ function buildFingerprintScript(fp: AntiDetectFingerprint): string {
     const J = ${fp.rectJitter.toFixed(4)};
     const patchRect = (r) => {
       if (!r) return r;
-      return new Proxy(r, {
+      const orig = r;
+      return new Proxy(orig, {
         get(t, k) {
           const v = t[k];
           if (['x','y','left','top','right','bottom'].includes(k) && typeof v==='number') return v + J;
@@ -764,19 +571,19 @@ function buildFingerprintScript(fp: AntiDetectFingerprint): string {
       });
     };
     const origGBCR = Element.prototype.getBoundingClientRect;
-    Element.prototype.getBoundingClientRect = __markNative(function() { return patchRect(origGBCR.call(this)); });
+    Element.prototype.getBoundingClientRect = function() { return patchRect(origGBCR.call(this)); };
     const origGCR = Element.prototype.getClientRects;
-    Element.prototype.getClientRects = __markNative(function() {
+    Element.prototype.getClientRects = function() {
       const rects = origGCR.call(this);
       return new Proxy(rects, { get(t,k) { return typeof k==='string' && !isNaN(+k) ? patchRect(t[+k]) : t[k]; } });
-    });
+    };
   } catch(e) {}
 
   // ── [9] Performance.now jitter ────────────────────────────────────────
   try {
     const PO = ${fp.perfOffset.toFixed(2)};
     const origNow = performance.now.bind(performance);
-    performance.now = __markNative(function() { return origNow() + PO + Math.random() * 0.1; });
+    performance.now = function() { return origNow() + PO + Math.random() * 0.1; };
   } catch(e) {}
 
   // ── [10] WebRTC leak prevention ───────────────────────────────────────
@@ -846,62 +653,13 @@ function buildFingerprintScript(fp: AntiDetectFingerprint): string {
   // ── [15] Permissions API ──────────────────────────────────────────────
   try {
     const origQuery = Permissions.prototype.query;
-    Permissions.prototype.query = __markNative(function(p) {
+    Permissions.prototype.query = function(p) {
       if (['notifications','push','midi','camera','microphone','background-sync'].includes(p.name)) {
         return Promise.resolve(Object.assign(Object.create(PermissionStatus.prototype),
           { state:'prompt', onchange:null, addEventListener:()=>{}, removeEventListener:()=>{}, dispatchEvent:()=>true }));
       }
       return origQuery.call(this, p);
-    });
-  } catch(e) {}
-
-  // ── [16] CDP / Automation artifact removal ────────────────────────────
-  try {
-    // Remove $cdc_ / $chrome_asyncScriptInfo runtime artifacts
-    const __rmKeys = Object.getOwnPropertyNames(window)
-      .filter(k => k.startsWith('$cdc_') || k.startsWith('$chrome_asyncScript'));
-    for (const k of __rmKeys) { try { delete window[k]; } catch(e) {} }
-
-    // Ensure chrome object looks like a real extension-less browser
-    if (!window.chrome) {
-      Object.defineProperty(window, 'chrome', {
-        value: {}, writable: true, enumerable: true, configurable: true
-      });
-    }
-    const __chrome = window.chrome;
-    if (!__chrome.app) {
-      __chrome.app = {
-        isInstalled: false,
-        InstallState: { DISABLED:'disabled', INSTALLED:'installed', NOT_INSTALLED:'not_installed' },
-        RunningState: { CANNOT_RUN:'cannot_run', READY_TO_RUN:'ready_to_run', RUNNING:'running' },
-        getDetails: __markNative(() => null),
-        getIsInstalled: __markNative(() => false),
-        runningState: __markNative(() => 'cannot_run'),
-      };
-    }
-    if (!__chrome.runtime) {
-      __chrome.runtime = {
-        OnInstalledReason: {},
-        OnRestartRequiredReason: {},
-        PlatformArch: {},
-        PlatformNaclArch: {},
-        PlatformOs: {},
-        RequestUpdateCheckStatus: {},
-        connect: __markNative(() => {}),
-        sendMessage: __markNative(() => {}),
-      };
-    }
-    // Hide debugger-attached timing fingerprint via Error stack normalization
-    const origError = Error;
-    window.Error = function(...args) {
-      const e = new origError(...args);
-      return e;
     };
-    window.Error.prototype = origError.prototype;
-    Object.defineProperties(window.Error, {
-      captureStackTrace: { value: origError.captureStackTrace, writable: true, configurable: true },
-      stackTraceLimit:   { get: () => 10, set: () => {}, configurable: true },
-    });
   } catch(e) {}
 
 })();

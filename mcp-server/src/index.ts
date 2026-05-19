@@ -61,7 +61,6 @@ import { runLighthouseAudit, type AuditCategory } from "./lighthouse-auditor.js"
 
 const profileManager = new ProfileManager();
 const bridge = new ExtensionBridge(9009);
-profileManager.bridge = bridge;
 let activeProfileId: string | null = null;
 
 executionLogger.startSession();
@@ -590,6 +589,14 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { tabId: { type: "number" } }, required: ["tabId"] } },
   { name: "ext_detect_alert",   description: "Wait and detect if a JavaScript dialog appears within timeout. Returns dialog type and message.",
     inputSchema: { type: "object", properties: { tabId: { type: "number" }, timeout: { type: "number" } }, required: ["tabId"] } },
+
+  // ── Evaluate JS ──────────────────────────────────────────────────────────
+  { name: "ext_evaluate",
+    description: "Execute JavaScript in a tab via extension bridge and return the result. Works on most pages including those with strict CSP.",
+    inputSchema: { type: "object", properties: {
+      tabId:      { type: "number" },
+      expression: { type: "string", description: "JavaScript expression to evaluate" },
+    }, required: ["tabId", "expression"] } },
 
   // ── Console logs ─────────────────────────────────────────────────────────
   { name: "ext_inject_console_capture",
@@ -2383,29 +2390,23 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 // ── Extension Bridge Tool Handlers ──────────────────────────────────────────
 
 async function handleBridgeTool(name: string, a: Record<string, unknown>) {
-  const _pid = (a.profileId as string | undefined) ?? null;
-  const bs = (method: string, params?: unknown, timeoutMs?: number) =>
-    bridge.send(method, params, timeoutMs, _pid);
-
   switch (name) {
     case "ext_status": {
-      const conns = bridge.listConnections();
-      if (conns.length === 0) {
-        return { content: [{ type: "text", text: `✗ Extension NOT connected. Load DK Browser extension in Chrome.` }] };
-      }
-      const lines = conns.map((c) =>
-        `  ${c.isDefault ? "★" : " "} connId=${c.connId} profileId=${c.profileId ?? "(main browser)"}`
-      );
+      const ok = bridge.isConnected;
       return {
-        content: [{
-          type: "text",
-          text: `✓ DK Browser extension is connected (ws://127.0.0.1:${bridge.port})\n${lines.join("\n")}`,
-        }],
+        content: [
+          {
+            type: "text",
+            text: ok
+              ? `✓ DK Browser extension is connected (ws://127.0.0.1:${bridge.port})`
+              : `✗ Extension NOT connected. Load DK Browser extension in Chrome, then reload the extension.`,
+          },
+        ],
       };
     }
 
     case "ext_tabs_list": {
-      const tabs = (await bs("tabs.query", { currentWindow: false })) as Array<{
+      const tabs = (await bridge.send("tabs.query", { currentWindow: false })) as Array<{
         id: number;
         url: string;
         title: string;
@@ -2427,7 +2428,7 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
 
     case "ext_screenshot": {
       const tabId = a.tabId as number;
-      const dataUrl = (await bs("tabs.captureVisibleTab", { tabId })) as string;
+      const dataUrl = (await bridge.send("tabs.captureVisibleTab", { tabId })) as string;
       const base64 = dataUrl.replace(/^data:image\/\w+;base64,/, "");
       return {
         content: [
@@ -2438,19 +2439,19 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
     }
 
     case "ext_navigate": {
-      await bs("tabs.update", { tabId: a.tabId, url: a.url });
+      await bridge.send("tabs.update", { tabId: a.tabId, url: a.url });
       // Wait for navigation to start then complete
       await new Promise(r => setTimeout(r, 800));
       try {
-        await bs("tabs.waitForLoad", { tabId: a.tabId, timeout: 25000 });
+        await bridge.send("tabs.waitForLoad", { tabId: a.tabId, timeout: 25000 });
         await new Promise(r => setTimeout(r, 1000));
       } catch {}
-      const navTab = await bs("tabs.get", { tabId: a.tabId }) as { url?: string; title?: string };
+      const navTab = await bridge.send("tabs.get", { tabId: a.tabId }) as { url?: string; title?: string };
       return { content: [{ type: "text", text: `Navigated tab ${a.tabId} to ${navTab?.url ?? a.url}` }] };
     }
 
     case "ext_click": {
-      const result = await bs("scripting.click", {
+      const result = await bridge.send("scripting.click", {
         tabId: a.tabId,
         selector: a.selector,
       });
@@ -2458,7 +2459,7 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
     }
 
     case "ext_type": {
-      await bs("scripting.type", {
+      await bridge.send("scripting.type", {
         tabId: a.tabId,
         selector: a.selector,
         text: a.text,
@@ -2467,7 +2468,7 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
     }
 
     case "ext_extract": {
-      const content = await bs("scripting.extract", {
+      const content = await bridge.send("scripting.extract", {
         tabId: a.tabId,
         selector: a.selector,
       });
@@ -2475,7 +2476,7 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
     }
 
     case "ext_new_tab": {
-      const tab = await bs("tabs.create", {
+      const tab = await bridge.send("tabs.create", {
         url: a.url ?? "about:blank",
         windowId: a.windowId,
       });
@@ -2483,24 +2484,24 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
     }
 
     case "ext_cursor_move": {
-      await bs("cursor.move", { tabId: a.tabId, x: a.x, y: a.y, animate: a.animate });
+      await bridge.send("cursor.move", { tabId: a.tabId, x: a.x, y: a.y, animate: a.animate });
       return { content: [{ type: "text", text: `Cursor moving to (${a.x}, ${a.y}) in tab ${a.tabId}` }] };
     }
 
     case "ext_cursor_click": {
-      const result = await bs("cursor.click", {
+      const result = await bridge.send("cursor.click", {
         tabId: a.tabId, x: a.x, y: a.y, selector: a.selector,
       });
       return { content: [{ type: "text", text: `Cursor clicked at (${a.x}, ${a.y}): ${JSON.stringify(result)}` }] };
     }
 
     case "ext_cursor_hide": {
-      await bs("cursor.hide", { tabId: a.tabId });
+      await bridge.send("cursor.hide", { tabId: a.tabId });
       return { content: [{ type: "text", text: `Cursor hidden in tab ${a.tabId}` }] };
     }
 
     case "ext_cursor_highlight": {
-      await bs("cursor.highlight", {
+      await bridge.send("cursor.highlight", {
         tabId: a.tabId, selector: a.selector, duration: a.duration,
       });
       return { content: [{ type: "text", text: `Highlighted "${a.selector}" in tab ${a.tabId}` }] };
@@ -2512,14 +2513,14 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
       const extraMs  = (a.extraMs as number | undefined) ?? 1500;
       let result: Record<string, unknown>;
       try {
-        result = await bs("tabs.waitForLoad", { tabId: wTabId, timeout: wTimeout }) as Record<string, unknown>;
+        result = await bridge.send("tabs.waitForLoad", { tabId: wTabId, timeout: wTimeout }) as Record<string, unknown>;
       } catch {
         // Fallback: poll tabs.get
         const deadline = Date.now() + wTimeout;
         let status = "unknown";
         while (Date.now() < deadline) {
           try {
-            const t = await bs("tabs.get", { tabId: wTabId }) as { status?: string };
+            const t = await bridge.send("tabs.get", { tabId: wTabId }) as { status?: string };
             status = t?.status ?? "unknown";
             if (status === "complete") break;
           } catch {}
@@ -2529,7 +2530,7 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
       }
       if ((result as { ok?: boolean }).ok) {
         await new Promise(r => setTimeout(r, extraMs));
-        const pageInfo = await bs("scripting.readyState", { tabId: wTabId }).catch(() => "unknown");
+        const pageInfo = await bridge.send("scripting.readyState", { tabId: wTabId }).catch(() => "unknown");
         return { content: [{ type: "text", text: `Tab ${wTabId} loaded. readyState: ${pageInfo}` }] };
       }
       return { content: [{ type: "text", text: `Tab ${wTabId} load timeout after ${wTimeout}ms` }], isError: true };
@@ -2541,7 +2542,7 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
       const timeout = (a.timeout as number | undefined) ?? 8000;
       const deadline = Date.now() + timeout;
       while (Date.now() < deadline) {
-        const r = await bs("scripting.querySelector", {
+        const r = await bridge.send("scripting.querySelector", {
           tabId: fTabId, selectors,
         }) as { found: boolean; selector?: string; cx?: number; cy?: number; rect?: unknown };
         if (r?.found) {
@@ -2556,30 +2557,30 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
     }
 
     case "ext_type_native": {
-      await bs("scripting.typeNative", {
+      await bridge.send("scripting.typeNative", {
         tabId: a.tabId, selector: a.selector, text: a.text,
       });
       return { content: [{ type: "text", text: `Typed "${a.text}" into ${a.selector ?? "activeElement"} in tab ${a.tabId}` }] };
     }
 
     case "ext_press_enter": {
-      await bs("scripting.pressEnter", {
+      await bridge.send("scripting.pressEnter", {
         tabId: a.tabId, selector: a.selector,
       });
       return { content: [{ type: "text", text: `Pressed Enter in tab ${a.tabId}` }] };
     }
 
     case "ext_page_info": {
-      const info = await bs("scripting.querySelector", {
+      const info = await bridge.send("scripting.querySelector", {
         tabId: a.tabId,
         selectors: ["html"],
       }).catch(() => null);
-      const tab = await bs("tabs.get", { tabId: a.tabId }) as { url?: string; title?: string; status?: string };
+      const tab = await bridge.send("tabs.get", { tabId: a.tabId }) as { url?: string; title?: string; status?: string };
       return { content: [{ type: "text", text: JSON.stringify({ url: tab?.url, title: tab?.title, status: tab?.status }, null, 2) }] };
     }
 
     case "ext_scroll": {
-      await bs("scripting.scroll", {
+      await bridge.send("scripting.scroll", {
         tabId: a.tabId,
         deltaX: (a.deltaX as number) ?? 0,
         deltaY: (a.deltaY as number) ?? 0,
@@ -2590,7 +2591,7 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
     // ── Recipe system ─────────────────────────────────────────────────────────
 
     case "ext_recipe_save": {
-      const result = await bs("recipe.save", {
+      const result = await bridge.send("recipe.save", {
         name: a.name, description: a.description, steps: a.steps,
       }) as { name: string; steps: number };
       return {
@@ -2599,7 +2600,7 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
     }
 
     case "ext_recipe_run": {
-      const result = await bs("recipe.run", {
+      const result = await bridge.send("recipe.run", {
         name: a.name, vars: a.vars,
       }) as { ok: boolean; steps: number; log: Array<{step: string; ok: boolean; error?: string}> };
       const summary = result.log.map(l => `  ${l.ok ? "✓" : "✗"} ${l.step}${l.error ? ": " + l.error : ""}`).join("\n");
@@ -2609,7 +2610,7 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
     }
 
     case "ext_recipe_list": {
-      const recipes = await bs("recipe.list", {}) as Array<{name: string; description: string; steps: number; createdAt: string}>;
+      const recipes = await bridge.send("recipe.list", {}) as Array<{name: string; description: string; steps: number; createdAt: string}>;
       if (!recipes || recipes.length === 0) {
         return { content: [{ type: "text", text: "No recipes saved yet. Use ext_recipe_save to create one." }] };
       }
@@ -2620,17 +2621,17 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
     }
 
     case "ext_recipe_get": {
-      const recipe = await bs("recipe.get", { name: a.name }) as {name: string; description: string; steps: unknown[]};
+      const recipe = await bridge.send("recipe.get", { name: a.name }) as {name: string; description: string; steps: unknown[]};
       return { content: [{ type: "text", text: JSON.stringify(recipe, null, 2) }] };
     }
 
     case "ext_recipe_delete": {
-      await bs("recipe.delete", { name: a.name });
+      await bridge.send("recipe.delete", { name: a.name });
       return { content: [{ type: "text", text: `Deleted recipe "${a.name}"` }] };
     }
 
     case "ext_recipe_export": {
-      const recipe = await bs("recipe.get", { name: a.name }) as {name: string; description: string; steps: unknown[]};
+      const recipe = await bridge.send("recipe.get", { name: a.name }) as {name: string; description: string; steps: unknown[]};
       const fs = await import("fs/promises");
       await fs.writeFile(a.filePath as string, JSON.stringify(recipe, null, 2), "utf-8");
       return { content: [{ type: "text", text: `Recipe "${a.name}" exported to ${a.filePath}` }] };
@@ -2640,146 +2641,152 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
       const fs = await import("fs/promises");
       const raw = await fs.readFile(a.filePath as string, "utf-8");
       const recipe = JSON.parse(raw) as {name: string; description?: string; steps: unknown[]};
-      const result = await bs("recipe.save", {
+      const result = await bridge.send("recipe.save", {
         name: recipe.name, description: recipe.description, steps: recipe.steps,
       }) as { name: string; steps: number };
       return { content: [{ type: "text", text: `Recipe "${result.name}" imported (${result.steps} steps)` }] };
     }
 
     // ── Navigation extras ────────────────────────────────────────────────────
-    case "ext_close_tab":    { await bs("tabs.close",   { tabId: a.tabId }); return { content: [{ type: "text", text: `Closed tab ${a.tabId}` }] }; }
-    case "ext_back":         { await bs("tabs.back",    { tabId: a.tabId }); return { content: [{ type: "text", text: `Navigated back in tab ${a.tabId}` }] }; }
-    case "ext_forward":      { await bs("tabs.forward", { tabId: a.tabId }); return { content: [{ type: "text", text: `Navigated forward in tab ${a.tabId}` }] }; }
-    case "ext_reload":       { await bs("tabs.reload",  { tabId: a.tabId, bypassCache: a.bypassCache }); return { content: [{ type: "text", text: `Reloaded tab ${a.tabId}` }] }; }
-    case "ext_get_url":      { const r = await bs("tabs.getUrl", { tabId: a.tabId }) as { url: string; title: string }; return { content: [{ type: "text", text: JSON.stringify(r) }] }; }
+    case "ext_close_tab":    { await bridge.send("tabs.close",   { tabId: a.tabId }); return { content: [{ type: "text", text: `Closed tab ${a.tabId}` }] }; }
+    case "ext_back":         { await bridge.send("tabs.back",    { tabId: a.tabId }); return { content: [{ type: "text", text: `Navigated back in tab ${a.tabId}` }] }; }
+    case "ext_forward":      { await bridge.send("tabs.forward", { tabId: a.tabId }); return { content: [{ type: "text", text: `Navigated forward in tab ${a.tabId}` }] }; }
+    case "ext_reload":       { await bridge.send("tabs.reload",  { tabId: a.tabId, bypassCache: a.bypassCache }); return { content: [{ type: "text", text: `Reloaded tab ${a.tabId}` }] }; }
+    case "ext_get_url":      { const r = await bridge.send("tabs.getUrl", { tabId: a.tabId }) as { url: string; title: string }; return { content: [{ type: "text", text: JSON.stringify(r) }] }; }
     case "ext_wait_url_changed": {
-      const r = await bs("tabs.waitUrlChanged", { tabId: a.tabId, timeout: a.timeout }) as { ok: boolean; url: string };
+      const r = await bridge.send("tabs.waitUrlChanged", { tabId: a.tabId, timeout: a.timeout }) as { ok: boolean; url: string };
       return { content: [{ type: "text", text: r.ok ? `URL changed to: ${r.url}` : `Timeout — URL unchanged` }] };
     }
 
     // ── Element ops ──────────────────────────────────────────────────────────
     case "ext_wait_element": {
-      const r = await bs("scripting.waitElement", { tabId: a.tabId, selector: a.selector, timeout: a.timeout, frameId: a.frameId }) as { found: boolean; cx?: number; cy?: number };
+      const r = await bridge.send("scripting.waitElement", { tabId: a.tabId, selector: a.selector, timeout: a.timeout, frameId: a.frameId }) as { found: boolean; cx?: number; cy?: number };
       return { content: [{ type: "text", text: r.found ? `Found "${a.selector}" at (${r.cx}, ${r.cy})` : `Timeout: "${a.selector}" not found` }] };
     }
     case "ext_get_attribute": {
-      const r = await bs("scripting.getAttribute", { tabId: a.tabId, selector: a.selector, attribute: a.attribute }) as { value: string | null };
+      const r = await bridge.send("scripting.getAttribute", { tabId: a.tabId, selector: a.selector, attribute: a.attribute }) as { value: string | null };
       return { content: [{ type: "text", text: r.value !== null ? `${a.attribute}="${r.value}"` : "null" }] };
     }
     case "ext_get_text": {
-      const r = await bs("scripting.getText", { tabId: a.tabId, selector: a.selector }) as { text: string | null };
+      const r = await bridge.send("scripting.getText", { tabId: a.tabId, selector: a.selector }) as { text: string | null };
       return { content: [{ type: "text", text: r.text ?? "(empty)" }] };
     }
     case "ext_get_all_text": {
-      const r = await bs("scripting.getAllText", { tabId: a.tabId, selector: a.selector }) as { texts: string[] };
+      const r = await bridge.send("scripting.getAllText", { tabId: a.tabId, selector: a.selector }) as { texts: string[] };
       return { content: [{ type: "text", text: JSON.stringify(r.texts, null, 2) }] };
     }
     case "ext_count_element": {
-      const r = await bs("scripting.countElement", { tabId: a.tabId, selector: a.selector }) as { count: number };
+      const r = await bridge.send("scripting.countElement", { tabId: a.tabId, selector: a.selector }) as { count: number };
       return { content: [{ type: "text", text: `Found ${r.count} element(s) matching "${a.selector}"` }] };
     }
 
     // ── Mouse extras ─────────────────────────────────────────────────────────
     case "ext_mouse_hold": {
-      await bs("scripting.mouseHold", { tabId: a.tabId, x: a.x, y: a.y, holdMs: a.holdMs });
+      await bridge.send("scripting.mouseHold", { tabId: a.tabId, x: a.x, y: a.y, holdMs: a.holdMs });
       return { content: [{ type: "text", text: `Mouse held at (${a.x}, ${a.y}) for ${a.holdMs ?? 1000}ms` }] };
     }
     case "ext_drag": {
-      await bs("scripting.drag", { tabId: a.tabId, fromX: a.fromX, fromY: a.fromY, toX: a.toX, toY: a.toY, steps: a.steps, fromSelector: a.fromSelector, toSelector: a.toSelector });
+      await bridge.send("scripting.drag", { tabId: a.tabId, fromX: a.fromX, fromY: a.fromY, toX: a.toX, toY: a.toY, steps: a.steps, fromSelector: a.fromSelector, toSelector: a.toSelector });
       return { content: [{ type: "text", text: `Dragged from (${a.fromX},${a.fromY}) to (${a.toX},${a.toY})` }] };
     }
 
     // ── Keyboard extras ──────────────────────────────────────────────────────
     case "ext_file_upload": {
-      await bs("scripting.fileUpload", { tabId: a.tabId, selector: a.selector, filePaths: a.filePaths });
+      await bridge.send("scripting.fileUpload", { tabId: a.tabId, selector: a.selector, filePaths: a.filePaths });
       return { content: [{ type: "text", text: `File upload triggered: ${(a.filePaths as string[]).join(", ")}` }] };
     }
     case "ext_select_dropdown": {
-      const r = await bs("scripting.selectDropdown", { tabId: a.tabId, selector: a.selector, value: a.value, label: a.label, index: a.index }) as { ok: boolean; selected?: string };
+      const r = await bridge.send("scripting.selectDropdown", { tabId: a.tabId, selector: a.selector, value: a.value, label: a.label, index: a.index }) as { ok: boolean; selected?: string };
       return { content: [{ type: "text", text: r.ok ? `Selected: "${r.selected}"` : `Failed: not a <select> element` }] };
     }
 
     // ── Scroll variants ──────────────────────────────────────────────────────
-    case "ext_scroll_to_top":    { await bs("scripting.scrollToTop",    { tabId: a.tabId }); return { content: [{ type: "text", text: "Scrolled to top" }] }; }
-    case "ext_scroll_to_bottom": { await bs("scripting.scrollToBottom", { tabId: a.tabId }); return { content: [{ type: "text", text: "Scrolled to bottom" }] }; }
+    case "ext_scroll_to_top":    { await bridge.send("scripting.scrollToTop",    { tabId: a.tabId }); return { content: [{ type: "text", text: "Scrolled to top" }] }; }
+    case "ext_scroll_to_bottom": { await bridge.send("scripting.scrollToBottom", { tabId: a.tabId }); return { content: [{ type: "text", text: "Scrolled to bottom" }] }; }
     case "ext_scroll_to_element": {
-      const r = await bs("scripting.scrollToElement", { tabId: a.tabId, selector: a.selector }) as { found: boolean };
+      const r = await bridge.send("scripting.scrollToElement", { tabId: a.tabId, selector: a.selector }) as { found: boolean };
       return { content: [{ type: "text", text: r.found ? `Scrolled to "${a.selector}"` : `Element "${a.selector}" not found` }] };
     }
     case "ext_random_scroll": {
-      await bs("scripting.randomScroll", { tabId: a.tabId, minY: a.minY, maxY: a.maxY, times: a.times });
+      await bridge.send("scripting.randomScroll", { tabId: a.tabId, minY: a.minY, maxY: a.maxY, times: a.times });
       return { content: [{ type: "text", text: `Random scroll started (${a.times ?? 3} times)` }] };
     }
 
     // ── Frame / Popup switching ───────────────────────────────────────────────
     case "ext_switch_to_frame": {
-      const r = await bs("scripting.switchToFrame", { tabId: a.tabId, selector: a.selector }) as { frameSrc: string | null };
+      const r = await bridge.send("scripting.switchToFrame", { tabId: a.tabId, selector: a.selector }) as { frameSrc: string | null };
       return { content: [{ type: "text", text: r.frameSrc ? `Frame found: ${r.frameSrc}` : "No iframe found" }] };
     }
     case "ext_in_frame_eval": {
-      const r = await bs("scripting.inFrameEval", { tabId: a.tabId, selector: a.selector, action: a.action, value: a.value, allFrames: a.allFrames });
+      const r = await bridge.send("scripting.inFrameEval", { tabId: a.tabId, selector: a.selector, action: a.action, value: a.value, allFrames: a.allFrames });
       return { content: [{ type: "text", text: JSON.stringify(r, null, 2) }] };
     }
     case "ext_switch_to_popup": {
-      const r = await bs("scripting.switchToPopup", { timeout: a.timeout }) as { ok: boolean; tabId?: number; url?: string };
+      const r = await bridge.send("scripting.switchToPopup", { timeout: a.timeout }) as { ok: boolean; tabId?: number; url?: string };
       return { content: [{ type: "text", text: r.ok ? `Popup opened: tabId=${r.tabId}, url=${r.url}` : "Timeout: no popup opened" }] };
     }
 
     // ── Cookie management ────────────────────────────────────────────────────
     case "ext_get_cookies": {
-      const cookies = await bs("cookies.getAll", { tabId: a.tabId, domain: a.domain });
+      const cookies = await bridge.send("cookies.getAll", { tabId: a.tabId, domain: a.domain });
       return { content: [{ type: "text", text: JSON.stringify(cookies, null, 2) }] };
     }
     case "ext_set_cookies": {
-      const r = await bs("cookies.setAll", { tabId: a.tabId, cookies: a.cookies });
+      const r = await bridge.send("cookies.setAll", { tabId: a.tabId, cookies: a.cookies });
       return { content: [{ type: "text", text: JSON.stringify(r, null, 2) }] };
     }
     case "ext_clear_cookies": {
-      const r = await bs("cookies.clearAll", { tabId: a.tabId }) as { cleared: number };
+      const r = await bridge.send("cookies.clearAll", { tabId: a.tabId }) as { cleared: number };
       return { content: [{ type: "text", text: `Cleared ${r.cleared} cookie(s)` }] };
     }
 
     // ── Alert handling ────────────────────────────────────────────────────────
     case "ext_accept_alert": {
-      await bs("scripting.acceptAlert", { tabId: a.tabId, promptText: a.promptText });
+      await bridge.send("scripting.acceptAlert", { tabId: a.tabId, promptText: a.promptText });
       return { content: [{ type: "text", text: "Alert accepted (OK)" }] };
     }
     case "ext_cancel_alert": {
-      await bs("scripting.cancelAlert", { tabId: a.tabId });
+      await bridge.send("scripting.cancelAlert", { tabId: a.tabId });
       return { content: [{ type: "text", text: "Alert cancelled" }] };
     }
     case "ext_detect_alert": {
-      const r = await bs("scripting.detectAlert", { tabId: a.tabId, timeout: a.timeout }) as { detected: boolean; type?: string; message?: string };
+      const r = await bridge.send("scripting.detectAlert", { tabId: a.tabId, timeout: a.timeout }) as { detected: boolean; type?: string; message?: string };
       return { content: [{ type: "text", text: r.detected ? `Alert detected: type="${r.type}", message="${r.message}"` : "No alert detected" }] };
+    }
+
+    // ── Evaluate JS ───────────────────────────────────────────────────────────
+    case "ext_evaluate": {
+      const r = await bridge.send("scripting.evaluate", { tabId: a.tabId, expression: a.expression }) as unknown;
+      return { content: [{ type: "text", text: JSON.stringify(r, null, 2) }] };
     }
 
     // ── Console logs ──────────────────────────────────────────────────────────
     case "ext_inject_console_capture": {
-      await bs("scripting.injectConsoleCapture", { tabId: a.tabId });
+      await bridge.send("scripting.injectConsoleCapture", { tabId: a.tabId });
       return { content: [{ type: "text", text: "Console capture injected. Call ext_get_console_logs to read logs." }] };
     }
     case "ext_get_console_logs": {
-      const r = await bs("scripting.getConsoleLogs", { tabId: a.tabId, clear: a.clear }) as { logs: unknown[] };
+      const r = await bridge.send("scripting.getConsoleLogs", { tabId: a.tabId, clear: a.clear }) as { logs: unknown[] };
       const formatted = r.logs.map((l: any) => `[${l.level?.toUpperCase()}] ${new Date(l.ts).toISOString()} — ${l.msg}`).join("\n");
       return { content: [{ type: "text", text: formatted || "(no logs captured)" }] };
     }
     case "ext_clear_console_logs": {
-      await bs("scripting.clearConsoleLogs", { tabId: a.tabId });
+      await bridge.send("scripting.clearConsoleLogs", { tabId: a.tabId });
       return { content: [{ type: "text", text: "Console log buffer cleared." }] };
     }
     case "ext_get_page_errors": {
-      const r = await bs("scripting.getPageErrors", { tabId: a.tabId }) as { errors: unknown[] };
+      const r = await bridge.send("scripting.getPageErrors", { tabId: a.tabId }) as { errors: unknown[] };
       const formatted = (r.errors as any[]).map(l => `[ERROR] ${new Date(l.ts).toISOString()} — ${l.msg}`).join("\n");
       return { content: [{ type: "text", text: formatted || "(no errors — call ext_inject_console_capture first if not done yet)" }] };
     }
 
     // ── Network monitoring ────────────────────────────────────────────────────
     case "ext_inject_network_capture": {
-      await bs("scripting.injectNetworkCapture", { tabId: a.tabId });
+      await bridge.send("scripting.injectNetworkCapture", { tabId: a.tabId });
       return { content: [{ type: "text", text: "Network capture injected. Call ext_get_network_logs to read requests." }] };
     }
     case "ext_get_network_logs": {
-      const r = await bs("scripting.getNetworkLogs", {
+      const r = await bridge.send("scripting.getNetworkLogs", {
         tabId: a.tabId, clear: a.clear, filterUrl: a.filterUrl, filterStatus: a.filterStatus,
       }) as { logs: unknown[] };
       const formatted = (r.logs as any[]).map(l =>
@@ -2790,7 +2797,7 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
 
     // ── DOM Snapshot ──────────────────────────────────────────────────────────
     case "ext_get_dom_snapshot": {
-      const r = await bs("scripting.getDomSnapshot", { tabId: a.tabId, maxElements: a.maxElements }) as {
+      const r = await bridge.send("scripting.getDomSnapshot", { tabId: a.tabId, maxElements: a.maxElements }) as {
         title: string; url: string; elements: Array<{ role: string; selector: string; label: string; value?: string; href?: string; level?: number }>;
       };
       const lines = [

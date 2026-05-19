@@ -17,7 +17,6 @@ export class CdpClient {
   public port: number;
   public profileId: string;
   public activeFrameId: string | null = null;
-  public registeredScriptIds: string[] = [];
 
   constructor(port: number, profileId: string) {
     this.port = port;

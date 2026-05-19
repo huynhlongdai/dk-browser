@@ -5,8 +5,7 @@ import { fileURLToPath } from "url";
 import { CdpClient } from "./cdp-client.js";
 import { BrowserAdapter, type BrowserType, getBrowserName } from "./browser-adapter.js";
 import type { BrowserProfile, ProfileRegistry } from "./types.js";
-import { applyStealthUA, pickProfile } from "./stealth.js";
-import type { ExtensionBridge } from "./ws-bridge.js";
+import { applyFullStealth } from "./stealth.js";
 
 const BASE_USER_DATA_DIR =
   process.env.BROWSER_PROFILES_DIR ?? join(process.env.HOME ?? "/tmp", ".dk-browser-profiles");
@@ -28,7 +27,6 @@ export class ProfileManager {
   private adapters = new Map<string, BrowserAdapter>();
   public cdpClients = new Map<string, CdpClient>();
   private portCounter = BASE_DEBUG_PORT;
-  public bridge: ExtensionBridge | null = null;
 
   createProfile(id: string, name: string, browserType: BrowserType = "chrome", debuggingPort?: number): BrowserProfile {
     const userDataDir = join(BASE_USER_DATA_DIR, `${browserType}-${id}`);
@@ -78,12 +76,6 @@ export class ProfileManager {
       extraArgs.push(`--load-extension=${extPath}`);
     }
 
-    // Snapshot current extension connections so we can detect the new one
-    const knownConnIds = new Set(this.bridge?.listConnections().map((c) => c.connId) ?? []);
-    const newConnPromise = extPath && this.bridge
-      ? this.bridge.waitForNewConnection(knownConnIds, 10000)
-      : Promise.resolve(null);
-
     const proc = adapter.launch({
       debuggingPort: profile.debuggingPort,
       userDataDir: profile.userDataDir,
@@ -94,17 +86,9 @@ export class ProfileManager {
 
     await adapter.waitForReady(profile.debuggingPort, 15000);
 
-    // Assign profileId to the new extension connection (if any)
-    const newConnId = await newConnPromise;
-    if (newConnId && this.bridge) {
-      this.bridge.assignProfile(newConnId, profileId);
-    }
-
     const client = new CdpClient(profile.debuggingPort, profileId);
     await client.connect();
-    // CDP-level UA override only; fingerprint_apply registers the JS injection script
-    const stealthProfile = pickProfile(profileId);
-    await applyStealthUA(client, stealthProfile);
+    await applyFullStealth(client, profileId);
     this.cdpClients.set(profileId, client);
 
     profile.status = "running";

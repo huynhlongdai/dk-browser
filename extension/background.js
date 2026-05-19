@@ -195,14 +195,10 @@ function connectBridge() {
     return;
   }
 
-  wsBridge.onopen = async () => {
+  wsBridge.onopen = () => {
     console.log("DK Browser: bridge connected to MCP server");
     clearTimeout(wsReconnectTimer);
     chrome.storage.local.set({ dk_bridge_connected: true });
-    // Send hello handshake so bridge can identify which browser instance this is
-    const stored = await chrome.storage.local.get("dk_profile_id");
-    const profileId = stored.dk_profile_id || null;
-    wsBridge.send(JSON.stringify({ type: "hello", profileId }));
   };
 
   wsBridge.onclose = () => {
@@ -393,11 +389,12 @@ async function dispatchBridgeCommand(method, params) {
     }
 
     case "scripting.evaluate": {
-      // Note: only works on pages WITHOUT strict CSP
-      // For CSP pages use scripting.querySelector / scripting.typeNative etc.
       const results = await chrome.scripting.executeScript({
         target: { tabId: params.tabId },
-        func: (expr) => { return document.readyState; }, // safe fallback
+        world: "MAIN",
+        func: (expr) => {
+          try { return eval(expr); } catch(e) { return { __error: String(e) }; }
+        },
         args: [params.expression],
       });
       return results[0]?.result ?? null;
@@ -1023,6 +1020,7 @@ async function dispatchBridgeCommand(method, params) {
     case "scripting.injectConsoleCapture": {
       await chrome.scripting.executeScript({
         target: { tabId: params.tabId },
+        world: "MAIN",
         func: () => {
           if (window.__dk_console_hooked) return;
           window.__dk_console_hooked = true;
@@ -1053,6 +1051,7 @@ async function dispatchBridgeCommand(method, params) {
     case "scripting.getConsoleLogs": {
       const r = await chrome.scripting.executeScript({
         target: { tabId: params.tabId },
+        world: "MAIN",
         func: (clear) => {
           const logs = window.__dk_console_logs ?? [];
           if (clear) window.__dk_console_logs = [];
@@ -1066,6 +1065,7 @@ async function dispatchBridgeCommand(method, params) {
     case "scripting.clearConsoleLogs": {
       await chrome.scripting.executeScript({
         target: { tabId: params.tabId },
+        world: "MAIN",
         func: () => { window.__dk_console_logs = []; },
       });
       return { ok: true };
@@ -1075,6 +1075,7 @@ async function dispatchBridgeCommand(method, params) {
     case "scripting.injectNetworkCapture": {
       await chrome.scripting.executeScript({
         target: { tabId: params.tabId },
+        world: "MAIN",
         func: () => {
           if (window.__dk_network_hooked) return;
           window.__dk_network_hooked = true;
@@ -1120,6 +1121,7 @@ async function dispatchBridgeCommand(method, params) {
     case "scripting.getNetworkLogs": {
       const r = await chrome.scripting.executeScript({
         target: { tabId: params.tabId },
+        world: "MAIN",
         func: (clear, filterUrl, filterStatus) => {
           let logs = window.__dk_network_logs ?? [];
           if (filterUrl) logs = logs.filter(l => l.url.includes(filterUrl));
@@ -1136,6 +1138,7 @@ async function dispatchBridgeCommand(method, params) {
     case "scripting.getDomSnapshot": {
       const r = await chrome.scripting.executeScript({
         target: { tabId: params.tabId },
+        world: "MAIN",
         func: (maxElements) => {
           function getRole(el) {
             const role = el.getAttribute("role");
@@ -1181,6 +1184,7 @@ async function dispatchBridgeCommand(method, params) {
     case "scripting.getPageErrors": {
       const r = await chrome.scripting.executeScript({
         target: { tabId: params.tabId },
+        world: "MAIN",
         func: () => (window.__dk_console_logs ?? []).filter(l => l.level === "error"),
       });
       return { errors: r[0]?.result ?? [] };
