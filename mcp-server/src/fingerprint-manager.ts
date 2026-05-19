@@ -468,6 +468,7 @@ function buildFingerprintScript(fp: AntiDetectFingerprint): string {
 
   return `
 (function() {
+  window.__DK_FP_PROBE = ${Date.now()};
   'use strict';
 
   // ── [0] Function.prototype.toString — make patches look native ─────────
