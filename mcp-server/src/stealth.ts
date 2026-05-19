@@ -368,10 +368,12 @@ export async function injectStealthScripts(
   profile: BrowserProfile
 ): Promise<void> {
   await client.send("Page.enable", {});
-  await client.send("Page.addScriptToEvaluateOnNewDocument", {
+  const stealthResult = await client.send("Page.addScriptToEvaluateOnNewDocument", {
     source: buildStealthScript(profile),
-    worldName: "main",
-  });
+  }) as { identifier: string };
+  if (stealthResult?.identifier) {
+    client.registeredScriptIds.push(stealthResult.identifier);
+  }
 }
 
 /** Full stealth setup: UA override + script injection */

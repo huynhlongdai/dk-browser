@@ -421,12 +421,22 @@ export class FingerprintManager {
       ...(userAgentMetadata ? { userAgentMetadata } : {}),
     });
 
-    // Inject JS before all page scripts
+    // Remove any previously registered scripts (e.g. stealth script) to avoid conflicts
     await client.send("Page.enable", {});
-    await client.send("Page.addScriptToEvaluateOnNewDocument", {
+    for (const id of client.registeredScriptIds) {
+      try {
+        await client.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: id });
+      } catch { /* ignore if already gone */ }
+    }
+    client.registeredScriptIds = [];
+
+    // Inject comprehensive fingerprint + stealth script before all page scripts
+    const fpResult = await client.send("Page.addScriptToEvaluateOnNewDocument", {
       source: buildFingerprintScript(fp),
-      worldName: "main",
-    });
+    }) as { identifier: string };
+    if (fpResult?.identifier) {
+      client.registeredScriptIds.push(fpResult.identifier);
+    }
 
     return fp;
   }
