@@ -1,0 +1,32 @@
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest",
+        "--user-data-dir=/Users/longx/Library/Application Support/Google/Chrome/Profile 38",
+        "--no-first-run",
+        "--no-default-browser-check"
+      ]
+    },
+    "supabase": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://mcp.supabase.com/mcp?project_ref=saiiczaovhhhzbglouql&features=storage%2Cbranching%2Cfunctions%2Cdevelopment%2Cdebugging%2Cdatabase%2Cdocs"
+      ]
+    },
+    "cascade-browser": {
+      "command": "node",
+      "args": [
+        "/Users/longx/ExtenWindsurf/cascade-browser-control/mcp-server/dist/index.js"
+      ],
+      "env": {
+        "BROWSER_PROFILES_DIR": "/Users/longx/.cascade-browser-profiles",
+        "BASE_DEBUG_PORT": "9222"
+      }
+    }
+  }
+}

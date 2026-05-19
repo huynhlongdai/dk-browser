@@ -1,0 +1,55 @@
+{
+  "manifest_version": 3,
+  "name": "DK Browser",
+  "description": "DK Browser — multi-browser automation agent for AI-powered workflows. Control Chrome, Edge, Brave, Firefox, Opera, Vivaldi via MCP. Compatible with Windsurf, Cursor, VS Code.",
+  "version": "0.3.0",
+  "icons": {
+    "16": "images/icon16.png",
+    "32": "images/icon32.png",
+    "48": "images/icon48.png",
+    "128": "images/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "images/icon16.png",
+      "32": "images/icon32.png",
+      "48": "images/icon48.png",
+      "128": "images/icon128.png"
+    },
+    "default_title": "DK Browser"
+  },
+  "permissions": [
+    "tabs",
+    "windows",
+    "storage",
+    "scripting",
+    "debugger",
+    "alarms",
+    "notifications",
+    "webRequest",
+    "cookies"
+  ],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content-scripts/dk-overlay.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "matches": ["<all_urls>"],
+      "resources": ["images/*", "content-scripts/*"]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self';"
+  }
+}

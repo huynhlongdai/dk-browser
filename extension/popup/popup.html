@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DK Browser</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      width: 340px;
+      min-height: 200px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 13px;
+      background: #0f0f13;
+      color: #e2e2e6;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 14px 16px 12px;
+      border-bottom: 1px solid #1e1e2a;
+    }
+
+    .logo {
+      width: 22px;
+      height: 22px;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+    }
+
+    .title {
+      font-weight: 600;
+      font-size: 14px;
+      color: #f4f4f8;
+    }
+
+    .subtitle {
+      font-size: 10px;
+      color: #6b6b7b;
+      margin-top: 1px;
+    }
+
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      background: #13131a;
+      border-bottom: 1px solid #1e1e2a;
+      font-size: 11px;
+      color: #9090a0;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ef4444;
+    }
+    .status-dot.connected { background: #22c55e; animation: pulse 2s infinite; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .section-title {
+      padding: 10px 16px 6px;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #5a5a6a;
+    }
+
+    .window-list {
+      padding: 0 10px;
+    }
+
+    .window-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px;
+      border-radius: 6px;
+      margin-bottom: 4px;
+      background: #16161f;
+      border: 1px solid #1e1e2a;
+      transition: border-color 0.15s;
+    }
+
+    .window-item:hover { border-color: #6366f1; }
+
+    .window-color {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .window-info { flex: 1; min-width: 0; }
+    .window-label {
+      font-weight: 500;
+      font-size: 12px;
+      color: #d0d0de;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .window-meta {
+      font-size: 10px;
+      color: #6b6b7b;
+      margin-top: 1px;
+    }
+
+    .profile-select {
+      background: #0f0f18;
+      border: 1px solid #2a2a38;
+      border-radius: 4px;
+      color: #c0c0cc;
+      font-size: 11px;
+      padding: 3px 6px;
+      cursor: pointer;
+      outline: none;
+    }
+
+    .profile-select:focus { border-color: #6366f1; }
+
+    .add-profile {
+      margin: 8px 10px;
+      display: flex;
+      gap: 6px;
+    }
+
+    .input {
+      flex: 1;
+      background: #16161f;
+      border: 1px solid #2a2a38;
+      border-radius: 4px;
+      color: #e2e2e6;
+      font-size: 11px;
+      padding: 5px 8px;
+      outline: none;
+    }
+
+    .input:focus { border-color: #6366f1; }
+
+    .btn {
+      background: #6366f1;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      padding: 5px 10px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s;
+    }
+
+    .btn:hover { background: #7c7ffa; }
+    .btn:active { background: #4f52d8; }
+
+    .btn-secondary {
+      background: #1e1e2a;
+      color: #c0c0cc;
+      border: 1px solid #2a2a38;
+    }
+
+    .btn-secondary:hover { background: #2a2a3a; }
+
+    .footer {
+      padding: 10px 16px;
+      border-top: 1px solid #1e1e2a;
+      font-size: 10px;
+      color: #4a4a58;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .empty-state {
+      padding: 20px 16px;
+      text-align: center;
+      color: #5a5a6a;
+      font-size: 12px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #1e1e2a;
+      border-radius: 3px;
+      padding: 1px 5px;
+      font-size: 10px;
+      color: #8080a0;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="logo">⚡</div>
+    <div>
+      <div class="title">DK Browser</div>
+      <div class="subtitle">Multi-Profile AI Browser Control</div>
+    </div>
+  </div>
+
+  <div class="status-bar">
+    <div class="status-dot" id="status-dot"></div>
+    <span id="status-text">Detecting windows...</span>
+    <span style="margin-left:auto" class="badge" id="window-count">0 windows</span>
+  </div>
+
+  <div class="section-title">Windows → Profiles</div>
+
+  <div class="window-list" id="window-list">
+    <div class="empty-state">No windows detected</div>
+  </div>
+
+  <div class="section-title">Add Profile</div>
+  <div class="add-profile">
+    <input class="input" id="profile-id" placeholder="profile id (e.g. work)" maxlength="20" />
+    <input class="input" id="profile-name" placeholder="name" maxlength="20" style="max-width:90px;" />
+    <button class="btn" id="btn-add">Add</button>
+  </div>
+
+  <div class="footer">
+    <span>DK Browser v0.3.0</span>
+    <button class="btn btn-secondary" id="btn-refresh" style="font-size:10px;padding:3px 8px;">Refresh</button>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

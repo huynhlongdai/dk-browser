@@ -1,0 +1,18 @@
+# Node
+node_modules/
+mcp-server/dist/
+
+# Build artifacts
+*.zip
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env / secrets
+.env
+.env.local
+
+# Logs
+*.log
+npm-debug.log*

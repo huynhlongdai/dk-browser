@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DK Browser — Workflow Builder</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0f0f13;color:#e0e0e0;display:flex;height:100vh}
+.sidebar{width:260px;background:#1a1a24;padding:16px;overflow-y:auto;border-right:1px solid #2a2a3a}
+.sidebar h2{font-size:14px;color:#888;margin-bottom:12px;text-transform:uppercase;letter-spacing:.5px}
+.tool-item{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:6px;cursor:grab;margin-bottom:4px;font-size:13px;background:#222233;border:1px solid #333344;transition:all .15s}
+.tool-item:hover{background:#2a2a3a;border-color:#6366f1}
+.tool-item .icon{font-size:16px;width:24px;text-align:center}
+.canvas{flex:1;padding:24px;overflow:auto;position:relative}
+.canvas h1{font-size:18px;margin-bottom:16px}
+.workflow{min-height:400px;border:2px dashed #333;border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:8px}
+.step{display:flex;align-items:center;gap:12px;padding:10px 16px;background:#1e1e2e;border:1px solid #333;border-radius:8px;font-size:13px}
+.step .step-num{width:24px;height:24px;border-radius:50%;background:#6366f1;color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600}
+.step .step-method{color:#a78bfa;font-weight:600;min-width:120px}
+.step .step-params{color:#888;flex:1}
+.step .step-del{color:#f87171;cursor:pointer;padding:4px 8px;border-radius:4px}
+.step .step-del:hover{background:#3a1a1a}
+.toolbar{display:flex;gap:8px;margin-bottom:16px}
+.btn{padding:8px 16px;border-radius:6px;border:none;cursor:pointer;font-size:13px;font-weight:500}
+.btn-primary{background:#6366f1;color:#fff}
+.btn-primary:hover{background:#5558e6}
+.btn-secondary{background:#2a2a3a;color:#ccc;border:1px solid #444}
+.btn-secondary:hover{background:#333}
+.btn-danger{background:#dc2626;color:#fff}
+.btn-danger:hover{background:#b91c1c}
+.empty-state{text-align:center;color:#666;padding:60px 0}
+.empty-state .big-icon{font-size:48px;margin-bottom:12px}
+.output{background:#1a1a24;border:1px solid #2a2a3a;border-radius:8px;padding:16px;margin-top:16px;max-height:200px;overflow-y:auto;font-family:monospace;font-size:12px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div class="sidebar">
+  <h2>🏠 Profile</h2>
+  <div class="tool-item" draggable="true" data-method="profile_create"><span class="icon">🆕</span> Create Profile</div>
+  <div class="tool-item" draggable="true" data-method="profile_launch"><span class="icon">🚀</span> Launch Profile</div>
+  <div class="tool-item" draggable="true" data-method="profile_stop"><span class="icon">⏹️</span> Stop Profile</div>
+
+  <h2>🧭 Navigate</h2>
+  <div class="tool-item" draggable="true" data-method="browser_navigate"><span class="icon">🔗</span> Navigate</div>
+  <div class="tool-item" draggable="true" data-method="browser_reload"><span class="icon">🔄</span> Reload</div>
+  <div class="tool-item" draggable="true" data-method="browser_back"><span class="icon">⬅️</span> Back</div>
+
+  <h2>🖱️ Interact</h2>
+  <div class="tool-item" draggable="true" data-method="browser_click"><span class="icon">👆</span> Click</div>
+  <div class="tool-item" draggable="true" data-method="browser_type"><span class="icon">⌨️</span> Type</div>
+  <div class="tool-item" draggable="true" data-method="browser_key_press"><span class="icon">🔤</span> Key Press</div>
+  <div class="tool-item" draggable="true" data-method="browser_scroll"><span class="icon">📜</span> Scroll</div>
+  <div class="tool-item" draggable="true" data-method="browser_wait_for_element"><span class="icon">⏳</span> Wait Element</div>
+
+  <h2>📸 Capture</h2>
+  <div class="tool-item" draggable="true" data-method="browser_screenshot"><span class="icon">📷</span> Screenshot</div>
+  <div class="tool-item" draggable="true" data-method="browser_extract"><span class="icon">📋</span> Extract</div>
+
+  <h2>🧠 AI</h2>
+  <div class="tool-item" draggable="true" data-method="ai_prompt"><span class="icon">🤖</span> AI Prompt</div>
+  <div class="tool-item" draggable="true" data-method="browser_evaluate"><span class="icon">⚡</span> Evaluate JS</div>
+
+  <h2>🔧 Control</h2>
+  <div class="tool-item" draggable="true" data-method="browser_delay"><span class="icon">⏱️</span> Delay</div>
+  <div class="tool-item" draggable="true" data-method="browser_checkpoint"><span class="icon">💾</span> Checkpoint</div>
+  <div class="tool-item" draggable="true" data-method="browser_set_variable"><span class="icon">📦</span> Set Variable</div>
+</div>
+
+<div class="canvas">
+  <div class="toolbar">
+    <input id="recipeName" class="btn btn-secondary" placeholder="Recipe name..." style="width:200px">
+    <button class="btn btn-primary" onclick="saveRecipe()">💾 Save Recipe</button>
+    <button class="btn btn-secondary" onclick="exportJSON()">📤 Export JSON</button>
+    <button class="btn btn-secondary" onclick="clearAll()">🗑️ Clear</button>
+    <button class="btn btn-danger" onclick="runRecipe()" style="margin-left:auto">▶️ Run</button>
+  </div>
+
+  <div class="workflow" id="workflow" ondragover="event.preventDefault()" ondrop="handleDrop(event)">
+    <div class="empty-state" id="emptyState">
+      <div class="big-icon">🧩</div>
+      <p>Drag tools from the sidebar to build your workflow</p>
+    </div>
+  </div>
+
+  <div class="output" id="output"></div>
+</div>
+
+<script>
+let steps = [];
+let stepCounter = 0;
+
+function handleDrop(e) {
+  e.preventDefault();
+  const method = e.dataTransfer.getData("text/plain") || e.dataTransfer.getData("method");
+  if (!method) return;
+  addStep(method);
+}
+
+document.querySelectorAll(".tool-item").forEach(item => {
+  item.addEventListener("dragstart", e => {
+    e.dataTransfer.setData("text/plain", item.dataset.method);
+  });
+});
+
+function addStep(method) {
+  document.getElementById("emptyState").style.display = "none";
+  stepCounter++;
+  const step = { id: stepCounter, method, params: {} };
+  steps.push(step);
+  render();
+}
+
+function removeStep(id) {
+  steps = steps.filter(s => s.id !== id);
+  if (steps.length === 0) document.getElementById("emptyState").style.display = "";
+  render();
+}
+
+function render() {
+  const wf = document.getElementById("workflow");
+  wf.querySelectorAll(".step").forEach(el => el.remove());
+
+  steps.forEach((s, i) => {
+    const div = document.createElement("div");
+    div.className = "step";
+    div.innerHTML = `
+      <span class="step-num">${i + 1}</span>
+      <span class="step-method">${s.method}</span>
+      <input class="step-params" value='${JSON.stringify(s.params)}' onchange="updateParams(${s.id}, this.value)" placeholder='{"key":"value"}'>
+      <span class="step-del" onclick="removeStep(${s.id})">✕</span>
+    `;
+    wf.appendChild(div);
+  });
+}
+
+function updateParams(id, raw) {
+  const step = steps.find(s => s.id === id);
+  if (!step) return;
+  try { step.params = JSON.parse(raw); } catch { step.params = {}; }
+}
+
+function saveRecipe() {
+  const name = document.getElementById("recipeName").value || "untitled";
+  const json = JSON.stringify({ name, steps: steps.map(s => ({ method: s.method, params: s.params })) }, null, 2);
+  document.getElementById("output").textContent = `// Recipe: ${name}\n${json}`;
+}
+
+function exportJSON() {
+  const name = document.getElementById("recipeName").value || "untitled";
+  const json = JSON.stringify({ name, steps: steps.map(s => ({ method: s.method, params: s.params })) }, null, 2);
+  const blob = new Blob([json], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${name}.json`;
+  a.click();
+}
+
+function clearAll() {
+  steps = [];
+  document.getElementById("emptyState").style.display = "";
+  document.getElementById("output").textContent = "";
+  render();
+}
+
+function runRecipe() {
+  const name = document.getElementById("recipeName").value || "untitled";
+  document.getElementById("output").textContent = `Running "${name}" with ${steps.length} steps...\n(Connect to MCP server to execute)`;
+}
+</script>
+</body>
+</html>

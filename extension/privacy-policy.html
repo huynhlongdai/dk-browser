@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DK Browser — Privacy Policy</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 800px; margin: 40px auto; padding: 0 20px; color: #1a1a2e; line-height: 1.7; }
+  h1 { color: #6366f1; border-bottom: 2px solid #6366f1; padding-bottom: 8px; }
+  h2 { color: #4f46e5; margin-top: 32px; }
+  .badge { background: #6366f120; color: #6366f1; padding: 2px 8px; border-radius: 4px; font-size: 0.85em; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; }
+  th { background: #f5f5ff; text-align: left; padding: 8px 12px; border: 1px solid #e0e0f0; }
+  td { padding: 8px 12px; border: 1px solid #e0e0f0; }
+  .local { color: #22c55e; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<h1>⚡ DK Browser — Privacy Policy</h1>
+<p><span class="badge">Effective: May 2026</span> &nbsp; <span class="badge">Version 0.3.0</span></p>
+
+<h2>Summary</h2>
+<p><strong>DK Browser does not collect, transmit, or sell any personal data.</strong> All data stays on your local machine.</p>
+
+<h2>Data We Process</h2>
+<table>
+  <tr><th>Data Type</th><th>Where Stored</th><th>Purpose</th><th>Sent Externally?</th></tr>
+  <tr><td>Profile configurations</td><td class="local">chrome.storage.local</td><td>Remember your browser profiles</td><td>❌ Never</td></tr>
+  <tr><td>Saved recipes / workflows</td><td class="local">chrome.storage.local</td><td>Store automation macros</td><td>❌ Never (unless you configure Supabase)</td></tr>
+  <tr><td>Execution logs</td><td class="local">~/.dk-browser-logs/ (local disk)</td><td>Debug and audit trail</td><td>❌ Never</td></tr>
+  <tr><td>Bridge connection status</td><td class="local">chrome.storage.local</td><td>Show connection indicator in popup</td><td>❌ Never</td></tr>
+</table>
+
+<h2>Permissions Explained</h2>
+
+<h3><code>debugger</code></h3>
+<p>Used exclusively to implement the Chrome DevTools Protocol (CDP) bridge that allows your local AI agent to control browser tabs. No data captured via the debugger API is transmitted anywhere.</p>
+
+<h3><code>scripting</code></h3>
+<p>Used to inject the visual cursor overlay and tab ID markers into web pages for AI automation feedback. Scripts run locally only.</p>
+
+<h3><code>webRequest</code></h3>
+<p>Used to intercept network requests during automated testing sessions (mock APIs, block trackers). Data is processed locally and never logged or transmitted.</p>
+
+<h3><code>tabs</code> &amp; <code>windows</code></h3>
+<p>Used to list and manage browser tabs across profiles. Tab URLs and titles are only used for display in the extension popup and are never stored or transmitted.</p>
+
+<h3><code>storage</code></h3>
+<p>Used to persist profile names, recipes, and settings in <code>chrome.storage.local</code> — data stays on your device.</p>
+
+<h3><code>notifications</code>, <code>alarms</code></h3>
+<p>Used to show completion notifications for scheduled tasks. No notification content is stored or transmitted.</p>
+
+<h2>Network Communication</h2>
+<p>DK Browser communicates <strong>only with services running on your own machine</strong>:</p>
+<ul>
+  <li><code>ws://127.0.0.1:9009</code> — Local WebSocket bridge to the MCP server (localhost only)</li>
+  <li><code>http://localhost:{port}/json</code> — Chrome DevTools Protocol endpoint (localhost only)</li>
+</ul>
+<p>The only optional external connection is to Supabase if <em>you</em> configure it for team recipe sharing — this is entirely opt-in and uses your own Supabase project.</p>
+
+<h2>Third-Party Services</h2>
+<p>DK Browser does not include any analytics, tracking, or advertising SDKs.</p>
+
+<h2>Children's Privacy</h2>
+<p>DK Browser is a developer tool not intended for users under 13 years of age.</p>
+
+<h2>Changes to This Policy</h2>
+<p>We will update this page if the privacy practices change. The effective date at the top will be updated accordingly.</p>
+
+<h2>Contact</h2>
+<p>For privacy questions, please open an issue at the project repository or contact the developer directly.</p>
+
+</body>
+</html>

@@ -1,0 +1,25 @@
+{
+  "name": "dk-browser-mcp",
+  "version": "0.3.0",
+  "description": "DK Browser MCP Server — multi-profile browser control for AI agents. Compatible with Windsurf, Cursor, VS Code.",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js",
+    "start:dev": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "ws": "^8.17.0",
+    "playwright-core": "^1.44.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/ws": "^8.5.10",
+    "tsx": "^4.11.0",
+    "typescript": "^5.4.0"
+  }
+}
