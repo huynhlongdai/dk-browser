@@ -5,7 +5,8 @@ import { fileURLToPath } from "url";
 import { CdpClient } from "./cdp-client.js";
 import { BrowserAdapter, type BrowserType, getBrowserName } from "./browser-adapter.js";
 import type { BrowserProfile, ProfileRegistry } from "./types.js";
-import { applyFullStealth } from "./stealth.js";
+import { applyStealthUA, pickProfile } from "./stealth.js";
+import { fingerprintManager } from "./fingerprint-manager.js";
 
 const BASE_USER_DATA_DIR =
   process.env.BROWSER_PROFILES_DIR ?? join(process.env.HOME ?? "/tmp", ".dk-browser-profiles");
@@ -88,7 +89,11 @@ export class ProfileManager {
 
     const client = new CdpClient(profile.debuggingPort, profileId);
     await client.connect();
-    await applyFullStealth(client, profileId);
+    // CDP-level UA override only (no JS injection — fingerprintManager.inject handles that)
+    const stealthProfile = pickProfile(profileId);
+    await applyStealthUA(client, stealthProfile);
+    // Inject comprehensive fingerprint+stealth script as the sole registered script
+    await fingerprintManager.inject(client, profileId);
     this.cdpClients.set(profileId, client);
 
     profile.status = "running";
