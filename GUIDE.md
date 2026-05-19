@@ -32,7 +32,7 @@ DK Browser là bộ công cụ tự động hóa trình duyệt qua MCP (Model C
 ### Build
 
 ```bash
-cd cascade-browser-control/mcp-server
+cd dk-browser/mcp-server
 npm install
 npm run build
 ```
@@ -46,7 +46,7 @@ Thêm vào file cấu hình MCP của Windsurf:
   "mcpServers": {
     "dk-browser": {
       "command": "node",
-      "args": ["/Users/longx/ExtenWindsurf/cascade-browser-control/mcp-server/dist/index.js"]
+      "args": ["/Users/longx/ExtenWindsurf/dk-browser/mcp-server/dist/index.js"]
     }
   }
 }
@@ -480,7 +480,7 @@ image_search --profileId "work" --templateSelector ".btn-primary" --searchSelect
 
 | Biến | Mặc định | Mô tả |
 |---|---|---|
-| `BROWSER_PROFILES_DIR` | `~/.cascade-browser-profiles` | Thư mục lưu profile |
+| `BROWSER_PROFILES_DIR` | `~/.dk-browser-profiles` | Thư mục lưu profile |
 | `BASE_DEBUG_PORT` | `9222` | Port debug khởi đầu |
 | `OPENAI_API_KEY` | — | API key cho AI prompt injection |
 | `SUPABASE_URL` | — | Supabase project URL cho team sharing |

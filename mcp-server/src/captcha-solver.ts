@@ -20,7 +20,7 @@ import type { CdpClient } from "./cdp-client.js";
 
 // ─── Config ──────────────────────────────────────────────────────────────────
 
-const CONFIG_DIR  = join(homedir(), ".cascade-browser-profiles");
+const CONFIG_DIR  = join(homedir(), ".dk-browser-profiles");
 const CONFIG_PATH = join(CONFIG_DIR, "captcha-config.json");
 
 export type CaptchaBackend = "2captcha" | "capsolver" | "anticaptcha";

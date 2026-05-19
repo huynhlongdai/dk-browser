@@ -23,7 +23,7 @@ export interface CapabilityProposal {
   effort: "small" | "medium" | "large";
 }
 
-const PROPOSALS_FILE = join(homedir(), ".cascade-browser-profiles", "capability-proposals.json");
+const PROPOSALS_FILE = join(homedir(), ".dk-browser-profiles", "capability-proposals.json");
 
 function loadProposals(): CapabilityProposal[] {
   if (!existsSync(PROPOSALS_FILE)) return [];

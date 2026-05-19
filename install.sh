@@ -7,7 +7,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MCP_DIR="$SCRIPT_DIR/mcp-server"
 DIST="$MCP_DIR/dist/index.js"
-PROFILES_DIR="$HOME/.cascade-browser-profiles"
+PROFILES_DIR="$HOME/.dk-browser-profiles"
 
 echo "=== DK Browser Install ==="
 echo ""

@@ -67,7 +67,7 @@ DK Browser connects your AI coding assistant (Windsurf, Cursor, VS Code) to Chro
 
 • Node.js 18+ (for MCP server)
 • Windsurf / Cursor / VS Code with MCP support
-• Setup guide: https://github.com/[your-repo]/cascade-browser-control
+• Setup guide: https://github.com/[your-repo]/dk-browser
 ```
 
 ---
@@ -169,7 +169,7 @@ Cần chụp tối thiểu 1 ảnh, tối đa 5 ảnh:
 
 ### Tạo ZIP để upload:
 ```bash
-cd /Users/longx/ExtenWindsurf/cascade-browser-control
+cd /Users/longx/ExtenWindsurf/dk-browser
 zip -r dk-browser-extension-v0.3.0.zip extension/ \
   --exclude "extension/.DS_Store" \
   --exclude "extension/node_modules/*" \

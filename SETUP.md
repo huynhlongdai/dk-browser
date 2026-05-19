@@ -1,4 +1,4 @@
-# DK Browser — Setup Guide (Cross-machine)
+# DK Browser — Hướng dẫn Setup (Cross-machine)
 
 ## Yêu cầu
 
@@ -45,7 +45,7 @@ File: `~/.codeium/windsurf/mcp_config.json`
       "command": "node",
       "args": ["/ABSOLUTE/PATH/TO/mcp-server/dist/index.js"],
       "env": {
-        "BROWSER_PROFILES_DIR": "/Users/YOUR_NAME/.cascade-browser-profiles",
+        "BROWSER_PROFILES_DIR": "/Users/YOUR_NAME/.dk-browser-profiles",
         "BASE_DEBUG_PORT": "9222"
       }
     }
@@ -64,7 +64,7 @@ File: `~/.cursor/mcp.json`
       "command": "node",
       "args": ["/ABSOLUTE/PATH/TO/mcp-server/dist/index.js"],
       "env": {
-        "BROWSER_PROFILES_DIR": "/Users/YOUR_NAME/.cascade-browser-profiles",
+        "BROWSER_PROFILES_DIR": "/Users/YOUR_NAME/.dk-browser-profiles",
         "BASE_DEBUG_PORT": "9222"
       }
     }
@@ -84,7 +84,7 @@ File: `%APPDATA%\Claude\claude_desktop_config.json` (Windows)
       "command": "node",
       "args": ["/ABSOLUTE/PATH/TO/mcp-server/dist/index.js"],
       "env": {
-        "BROWSER_PROFILES_DIR": "/Users/YOUR_NAME/.cascade-browser-profiles",
+        "BROWSER_PROFILES_DIR": "/Users/YOUR_NAME/.dk-browser-profiles",
         "BASE_DEBUG_PORT": "9222"
       }
     }
@@ -104,7 +104,7 @@ File: `.vscode/mcp.json` (trong workspace)
       "command": "node",
       "args": ["/ABSOLUTE/PATH/TO/mcp-server/dist/index.js"],
       "env": {
-        "BROWSER_PROFILES_DIR": "/Users/YOUR_NAME/.cascade-browser-profiles",
+        "BROWSER_PROFILES_DIR": "/Users/YOUR_NAME/.dk-browser-profiles",
         "BASE_DEBUG_PORT": "9222"
       }
     }
@@ -124,7 +124,7 @@ File: `~/.continue/config.json` — thêm vào `mcpServers`:
       "command": "node",
       "args": ["/ABSOLUTE/PATH/TO/mcp-server/dist/index.js"],
       "env": {
-        "BROWSER_PROFILES_DIR": "/Users/YOUR_NAME/.cascade-browser-profiles",
+        "BROWSER_PROFILES_DIR": "/Users/YOUR_NAME/.dk-browser-profiles",
         "BASE_DEBUG_PORT": "9222"
       }
     }
@@ -165,7 +165,7 @@ npx supergateway --stdio "node /PATH/TO/mcp-server/dist/index.js" --port 8808
 
 | Biến | Mặc định | Ý nghĩa |
 |------|----------|---------|
-| `BROWSER_PROFILES_DIR` | `~/.cascade-browser-profiles` | Thư mục lưu profile trình duyệt |
+| `BROWSER_PROFILES_DIR` | `~/.dk-browser-profiles` | Thư mục lưu profile trình duyệt |
 | `BASE_DEBUG_PORT` | `9222` | Port CDP đầu tiên (mỗi profile +1) |
 | `WS_BRIDGE_PORT` | `9009` | Port WebSocket bridge với extension |
 

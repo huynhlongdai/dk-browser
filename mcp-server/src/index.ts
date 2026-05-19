@@ -1227,7 +1227,7 @@ const TOOLS = [
   },
   {
     name: "captcha_config",
-    description: "Configure CAPTCHA solving API key (2captcha, capsolver, anticaptcha). Key is stored persistently in ~/.cascade-browser-profiles/captcha-config.json",
+    description: "Configure CAPTCHA solving API key (2captcha, capsolver, anticaptcha). Key is stored persistently in ~/.dk-browser-profiles/captcha-config.json",
     inputSchema: {
       type: "object",
       properties: {

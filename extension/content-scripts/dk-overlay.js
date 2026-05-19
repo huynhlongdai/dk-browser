@@ -845,7 +845,7 @@
     }
 
     // ── Mouse hold / drag ────────────────────────────────────────
-    if (msg.type === "cascade_mouse_hold") {
+    if (msg.type === "dk_mouse_hold") {
       const el = document.elementFromPoint(msg.x, msg.y);
       const target = el ?? document.body;
       const opts = { bubbles: true, cancelable: true, clientX: msg.x, clientY: msg.y };
@@ -858,7 +858,7 @@
       return;
     }
 
-    if (msg.type === "cascade_drag") {
+    if (msg.type === "dk_drag") {
       const steps = msg.steps ?? 10;
       const dx = (msg.toX - msg.fromX) / steps;
       const dy = (msg.toY - msg.fromY) / steps;
@@ -885,7 +885,7 @@
     }
 
     // ── File upload (DataTransfer trick) ─────────────────────────
-    if (msg.type === "cascade_file_upload") {
+    if (msg.type === "dk_file_upload") {
       (async () => {
         const input = document.querySelector(msg.selector ?? "input[type='file']");
         if (!input) { sendResponse({ ok: false, reason: "input not found" }); return; }

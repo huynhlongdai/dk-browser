@@ -3,7 +3,7 @@ import { join } from "path";
 import type { BrowserProfile } from "./types.js";
 
 const BASE_USER_DATA_DIR =
-  process.env.BROWSER_PROFILES_DIR ?? join(process.env.HOME ?? "/tmp", ".cascade-browser-profiles");
+  process.env.BROWSER_PROFILES_DIR ?? join(process.env.HOME ?? "/tmp", ".dk-browser-profiles");
 
 export interface CheckpointData {
   profileId: string;

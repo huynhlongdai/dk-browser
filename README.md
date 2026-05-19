@@ -1,28 +1,73 @@
 # DK Browser
 
-**Multi-profile browser automation via MCP — compatible with Windsurf, Cursor, VS Code.**
+> **Tự động hóa trình duyệt đa profile qua MCP — tích hợp với Windsurf, Cursor, VS Code, Claude Desktop và mọi AI agent hỗ trợ MCP.**
 
-Inspired by the [Codex Chrome extension](https://chromewebstore.google.com/detail/codex/...) by OpenAI, re-architected for Windsurf's MCP-based Cascade agent with native multi-profile support.
-
----
-
-## Architecture
-
-```
-Windsurf IDE (Cascade Agent)
-    ↓ MCP tools (stdio)
-cascade-browser MCP Server  (Node.js)
-    ↓ Chrome DevTools Protocol (CDP) via HTTP/WebSocket
-Chrome Browser Instances (one per profile, each on a unique debug port)
-    ↑ Visual feedback
-Chrome Extension (DK Browser)  — profile registry + overlay UI + Antigravity RPC bridge
-```
+[![version](https://img.shields.io/badge/version-0.3.0-blue)](https://github.com/huynhlongdai/dk-browser)
+[![MCP](https://img.shields.io/badge/protocol-MCP%20stdio-green)](https://modelcontextprotocol.io)
+[![license](https://img.shields.io/badge/license-MIT-lightgrey)](#)
 
 ---
 
-## Setup
+## Giới thiệu
 
-### 1. Install MCP Server
+**DK Browser** là bộ công cụ gồm hai thành phần phối hợp với nhau:
+
+1. **MCP Server** (Node.js) — Cung cấp hơn 80 MCP tools để AI agent điều khiển trình duyệt qua Chrome DevTools Protocol (CDP) và WebSocket bridge.
+2. **Chrome Extension** — Cầu nối WebSocket giữa MCP server và trình duyệt; cung cấp UI overlay, cursor animation, và các tính năng nâng cao không thể thực hiện qua CDP thuần.
+
+```
+AI Agent (Windsurf / Cursor / Claude / ...)
+    ↓  MCP tools  (stdio)
+DK Browser MCP Server  (Node.js)
+    ├─ CDP  ──────────────────────────────→  Chrome/Edge/Brave (multi-profile)
+    └─ WebSocket ws://127.0.0.1:9009  ───→  DK Browser Extension
+                                                 ├─ Cursor overlay (Bezier animation)
+                                                 ├─ Mouse hold / drag
+                                                 ├─ Recipe executor
+                                                 └─ Alert / cookie / frame control
+```
+
+---
+
+## Tính năng nổi bật
+
+| Nhóm | Tính năng |
+|------|-----------|
+| **Multi-profile** | Tạo, khởi chạy, quản lý nhiều Chrome instance độc lập cùng lúc |
+| **CDP direct** | Navigate, click, type, screenshot, evaluate JS, extract, scroll |
+| **Extension bridge** | Mouse hold/drag, file upload, alert handling, cookie import/export |
+| **Element ops** | Wait element, getAttribute, getText, countElement, getAllText |
+| **Scroll** | scrollToTop/Bottom/Element, randomScroll (human-like) |
+| **Frame / Popup** | switchToFrame, inFrameEval, switchToPopup |
+| **Cookie** | getCookies, setCookies, clearCookies theo domain |
+| **Alert** | accept/cancel/detect alert qua Chrome Debugger API |
+| **AntiDetect** | Fingerprint spoofing: Canvas, WebGL, Audio, ClientRects, Fonts |
+| **CAPTCHA** | AI vision solver (OpenAI/Gemini/Anthropic/Ollama) + API solver (2captcha/capsolver) |
+| **Recipe system** | Lưu và replay automation flow không cần gọi AI |
+| **Slash commands** | 40+ `@dk` commands cho workflow phổ biến |
+| **Cursor animation** | Spring physics Bezier arc — giống Codex của OpenAI |
+| **Scheduler** | Đặt lịch chạy recipe tự động theo cron |
+| **Human behavior** | Random delays, mouse jitter, scroll simulation |
+| **Network** | Block/mock network requests |
+| **Device emulation** | Emulate mobile/desktop device viewport |
+
+---
+
+## Cài đặt nhanh
+
+```bash
+git clone https://github.com/huynhlongdai/dk-browser.git
+cd dk-browser
+bash install.sh
+```
+
+Script tự động build MCP server và in ra config entry cần copy vào IDE.
+
+---
+
+## Setup thủ công
+
+### 1. Build MCP Server
 
 ```bash
 cd mcp-server
@@ -30,124 +75,142 @@ npm install
 npm run build
 ```
 
-### 2. Configure Windsurf
+### 2. Cài Chrome Extension
 
-Copy the config into your Windsurf MCP settings:
+1. Mở `chrome://extensions`
+2. Bật **Developer mode**
+3. Nhấn **Load unpacked** → chọn thư mục `extension/`
+4. Extension **DK Browser** xuất hiện trên toolbar
+
+### 3. Cấu hình MCP cho IDE
+
+**Windsurf** — `~/.codeium/windsurf/mcp_config.json`
+
+```json
+{
+  "mcpServers": {
+    "dk-browser": {
+      "command": "node",
+      "args": ["/ABSOLUTE/PATH/dk-browser/mcp-server/dist/index.js"],
+      "env": {
+        "BROWSER_PROFILES_DIR": "/Users/YOUR_NAME/.dk-browser-profiles",
+        "BASE_DEBUG_PORT": "9222"
+      }
+    }
+  }
+}
+```
+
+**Cursor** — `~/.cursor/mcp.json` | **Claude Desktop** — `~/Library/Application Support/Claude/claude_desktop_config.json` | **VS Code** — `.vscode/mcp.json`
+
+→ Xem chi tiết tại [SETUP.md](./SETUP.md)
+
+---
+
+## Các MCP Tools chính
+
+### Profile & Browser (CDP)
+
+| Tool | Mô tả |
+|------|-------|
+| `profile_create` | Tạo profile mới |
+| `profile_launch` | Mở Chrome với profile |
+| `profile_list` | Liệt kê profiles |
+| `profile_stop` | Đóng Chrome instance |
+| `browser_navigate` | Điều hướng URL |
+| `browser_screenshot` | Chụp ảnh trang |
+| `browser_click` | Click element/toạ độ |
+| `browser_type` | Gõ văn bản |
+| `browser_evaluate` | Chạy JavaScript |
+| `browser_run_parallel` | Điều khiển nhiều profile đồng thởi |
+
+### Extension Bridge (ext_*)
+
+| Tool | Mô tả |
+|------|-------|
+| `ext_tabs_list` | Liệt kê tab đang mở |
+| `ext_navigate` | Điều hướng tab |
+| `ext_click` / `ext_type` | Click, gõ qua extension |
+| `ext_wait_element` | Chờ CSS selector xuất hiện |
+| `ext_get_text` / `ext_get_attribute` | Đọc nội dung/thuộc tính |
+| `ext_count_element` | Đếm số element |
+| `ext_scroll_to_top/bottom/element` | Cuộn trang |
+| `ext_random_scroll` | Cuộn ngẫu nhiên như người dùng thật |
+| `ext_mouse_hold` | Giữ chuột (CAPTCHA press-hold) |
+| `ext_drag` | Kéo thả |
+| `ext_select_dropdown` | Chọn option trong `<select>` |
+| `ext_file_upload` | Upload file |
+| `ext_get_cookies` / `ext_set_cookies` | Export/import cookies |
+| `ext_accept_alert` / `ext_cancel_alert` | Xử lý alert/confirm/prompt |
+| `ext_switch_to_frame` / `ext_in_frame_eval` | Tương tác với iframe |
+| `ext_switch_to_popup` | Chờ popup/OAuth window mở |
+| `ext_wait_url_changed` | Chờ URL thay đổi |
+| `ext_screenshot` | Chụp ảnh qua extension |
+| `ext_cursor_move` / `ext_cursor_click` | Điều khiển cursor animation |
+
+### Recipe System
+
+| Tool | Mô tả |
+|------|-------|
+| `ext_recipe_save` | Lưu automation flow |
+| `ext_recipe_run` | Replay recipe (không cần AI) |
+| `ext_recipe_list` | Liệt kê recipes |
+| `ext_recipe_export` / `ext_recipe_import` | Chia sẻ recipes |
+
+---
+
+## Ví dụ sử dụng
+
+**Tạo profile và mở trang web:**
+```
+Tạo profile "work", mở Chrome và vào https://github.com
+```
+
+**Điều khiển tab hiện tại qua extension:**
+```
+Lấy danh sách tab đang mở, cuộn xuống dưới tab đầu tiên, chụp ảnh
+```
+
+**Lưu automation flow:**
+```
+Lưu lại các bước vừa thực hiện thành recipe tên "daily-check"
+```
+
+**Replay không cần AI:**
+```
+Chạy recipe "daily-check"
+```
+
+---
+
+## Biến môi trường
+
+| Biến | Mặc định | Mô tả |
+|------|----------|-------|
+| `BROWSER_PROFILES_DIR` | `~/.dk-browser-profiles` | Thư mục lưu Chrome profiles |
+| `BASE_DEBUG_PORT` | `9222` | Port CDP đầu tiên (tăng dần theo profile) |
+| `WS_BRIDGE_PORT` | `9009` | Port WebSocket bridge với extension |
+
+---
+
+## Yêu cầu hệ thống
+
+- **Node.js** >= 18
+- **Chrome** (hoặc Edge, Brave)
+- **macOS** / **Linux** (Windows: chưa test đầy đủ)
+
+---
+
+## Phát triển
 
 ```bash
-# macOS
-cp windsurf-mcp-config.json ~/.codeium/windsurf/mcp_config.json
-```
-
-Or **merge** the `mcpServers` block into your existing `mcp_config.json`.
-
-> Adjust the path in `windsurf-mcp-config.json` if your project is in a different location.
-
-### 3. Install Chrome Extension
-
-1. Open Chrome → `chrome://extensions`
-2. Enable **Developer mode** (top-right toggle)
-3. Click **Load unpacked** → select the `extension/` folder
-4. Pin the **DK Browser** extension to the toolbar
-
-### 4. Generate Icons (optional)
-
-```bash
-cd extension
-npm install canvas   # one-time
-node generate-icons.js
-```
-
----
-
-## Usage with Cascade
-
-### Create and launch browser profiles
-
-Ask Cascade in the chat:
-
-```
-Create a browser profile called "work" and navigate it to https://github.com
-```
-
-Cascade will call:
-1. `profile_create` → registers profile
-2. `profile_launch` → opens Chrome with `--remote-debugging-port=9222 --user-data-dir=~/.cascade-browser-profiles/work`
-3. `browser_navigate` → goes to GitHub
-
-### Multi-profile parallel actions
-
-```
-Open profiles "work" and "personal", then navigate both to google.com simultaneously
-```
-
-Cascade will call `browser_run_parallel` with two navigate actions.
-
-### Screenshot
-
-```
-Take a screenshot of the "work" profile
-```
-
-Returns a base64 PNG image displayed in the Cascade chat.
-
----
-
-## Available MCP Tools
-
-| Tool | Description |
-|------|-------------|
-| `profile_create` | Register a new profile with unique ID |
-| `profile_launch` | Launch Chrome instance for a profile |
-| `profile_list` | List all profiles + status |
-| `profile_stop` | Close a Chrome instance |
-| `browser_navigate` | Navigate to URL |
-| `browser_screenshot` | Capture page screenshot (returns image) |
-| `browser_click` | Click element or coordinates |
-| `browser_type` | Type text into input |
-| `browser_scroll` | Scroll the page |
-| `browser_extract` | Extract text/attributes from elements |
-| `browser_evaluate` | Run arbitrary JavaScript |
-| `browser_page_info` | Get current URL + title |
-| `browser_run_parallel` | Run actions across multiple profiles simultaneously |
-
----
-
-## Chrome Extension Features
-
-- **Profile↔Window mapping** — assign any Chrome window to a named profile
-- **Visual overlay badge** — purple badge shows which profile controls each window
-- **Animated cursor** — visual feedback during automated actions (Bezier animation)
-- **Element highlight** — highlights clicked elements with a glow effect
-- **Auto-refresh** — popup updates in real-time as windows open/close
-
----
-
-## Environment Variables
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `BROWSER_PROFILES_DIR` | `~/.cascade-browser-profiles` | Base dir for Chrome user-data-dirs |
-| `BASE_DEBUG_PORT` | `9222` | Starting CDP port (increments per profile) |
-
----
-
-## Development
-
-```bash
-# Run MCP server in dev mode (hot reload)
 cd mcp-server
-npm run dev
+npm run dev        # hot reload với tsx watch
+npm run build      # build production
 ```
 
 ---
 
-## Differences from Codex Extension
+## License
 
-| | Codex | DK Browser |
-|---|---|---|
-| Agent | OpenAI Codex CLI | Windsurf Cascade (MCP) |
-| Communication | Native Messaging | MCP stdio + CDP direct |
-| Multi-profile | ❌ | ✅ (isolated Chrome instances) |
-| Protocol | JSON-RPC over NM | MCP over stdio |
-| Platform | macOS/Win/Linux | macOS/Linux (Win: untested) |
+MIT © [huynhlongdai](https://github.com/huynhlongdai)

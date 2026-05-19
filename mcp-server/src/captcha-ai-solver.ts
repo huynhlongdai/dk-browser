@@ -36,7 +36,7 @@ export interface CaptchaAIConfig {
   timeout?: number;
 }
 
-const CONFIG_DIR  = join(homedir(), ".cascade-browser-profiles");
+const CONFIG_DIR  = join(homedir(), ".dk-browser-profiles");
 const AI_CFG_PATH = join(CONFIG_DIR, "captcha-ai-config.json");
 
 export function loadAIConfig(): CaptchaAIConfig | null {

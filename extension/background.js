@@ -752,7 +752,7 @@ async function dispatchBridgeCommand(method, params) {
     case "scripting.mouseHold": {
       await ensureContentScript(params.tabId);
       await chrome.tabs.sendMessage(params.tabId, {
-        type: "cascade_mouse_hold",
+        type: "dk_mouse_hold",
         x: params.x, y: params.y, holdMs: params.holdMs ?? 1000,
       });
       return { ok: true };
@@ -762,7 +762,7 @@ async function dispatchBridgeCommand(method, params) {
       // Press hold at fromX/fromY, move to toX/toY, release
       await ensureContentScript(params.tabId);
       await chrome.tabs.sendMessage(params.tabId, {
-        type: "cascade_drag",
+        type: "dk_drag",
         fromX: params.fromX, fromY: params.fromY,
         toX: params.toX,   toY: params.toY,
         steps: params.steps ?? 10,
@@ -778,7 +778,7 @@ async function dispatchBridgeCommand(method, params) {
       // Best approach: send message to content script which uses DataTransfer trick.
       await ensureContentScript(params.tabId);
       await chrome.tabs.sendMessage(params.tabId, {
-        type: "cascade_file_upload",
+        type: "dk_file_upload",
         selector: params.selector ?? "input[type='file']",
         filePaths: params.filePaths ?? [],
       });

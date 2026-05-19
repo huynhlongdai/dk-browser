@@ -283,7 +283,7 @@ function generateFingerprint(
 
 // ─── Storage ─────────────────────────────────────────────────────────────────
 
-const PROFILES_DIR = join(homedir(), ".cascade-browser-profiles");
+const PROFILES_DIR = join(homedir(), ".dk-browser-profiles");
 
 function fingerprintPath(profileId: string): string {
   return join(PROFILES_DIR, `fingerprint-${profileId}.json`);
