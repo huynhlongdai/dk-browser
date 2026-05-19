@@ -538,7 +538,7 @@ function buildFingerprintScript(fp: AntiDetectFingerprint): string {
   // CDP userAgentMetadata handles this at a lower level for Chrome UAs.
   // JS-level patch covers edge cases and Firefox UA (hide the API entirely).
   try {
-    const __isChrome = /Chrome\//.test(${JSON.stringify(fp.userAgent)});
+    const __isChrome = new RegExp('Chrome/').test(${JSON.stringify(fp.userAgent)});
     if (!__isChrome && typeof NavigatorUAData !== 'undefined') {
       // Firefox UA: hide userAgentData so browser doesn't leak real Chrome version
       Object.defineProperty(Navigator.prototype, 'userAgentData',
