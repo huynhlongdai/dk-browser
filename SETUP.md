@@ -132,32 +132,40 @@ File: `~/.continue/config.json` — thêm vào `mcpServers`:
 }
 ```
 
-### Hermes / Local LLM Agent (Ollama + qua MCP proxy)
+### Hermes / Ollama / Open WebUI (SSE transport)
 
-Nếu bạn dùng **Hermes model** (NousResearch Hermes-3, v.v.) qua Ollama, cần thêm **MCP proxy client** vì Ollama tự nó không có MCP client.  
-Các giải pháp:
+DK Browser có **SSE transport tích hợp sẵn** — không cần proxy hay supergateway.
 
-| Tool | Cách dùng |
-|------|-----------|
-| **Open WebUI** (>= 0.5) | Settings → Tools → Add MCP server (HTTP/SSE) |
-| **mcp-proxy** | Chạy `npx @modelcontextprotocol/server-everything` làm SSE bridge |
-| **Msty** | Native MCP support, thêm dk-browser vào Tools |
-| **AnythingLLM** | Settings → Agent Tools → Custom MCP |
-| **Letta (MemGPT)** | Dùng `letta-client` với MCP tool plugin |
-
-**Cách chạy dk-browser qua SSE (cho Open WebUI / Msty):**
+**Bước 1**: Chạy server với `DK_HTTP_PORT`:
 
 ```bash
-npx @modelcontextprotocol/inspector node /PATH/TO/mcp-server/dist/index.js
-# Truy cập http://localhost:6274 để test, hoặc dùng port SSE
+DK_HTTP_PORT=8808 node /PATH/TO/mcp-server/dist/index.js
+# SSE endpoint:    http://0.0.0.0:8808/sse
+# Health endpoint: http://0.0.0.0:8808/health
 ```
 
-Hoặc dùng `supergateway` để expose MCP stdio → SSE/HTTP:
+**Bước 2**: Thêm vào client:
 
-```bash
-npx supergateway --stdio "node /PATH/TO/mcp-server/dist/index.js" --port 8808
-# SSE endpoint: http://localhost:8808/sse
+| Tool | Config |
+|------|--------|
+| **Open WebUI** (>= 0.5) | Settings → Tools → Add MCP → URL: `http://localhost:8808/sse` |
+| **Msty** | Tools → Add MCP → SSE URL: `http://localhost:8808/sse` |
+| **AnythingLLM** | Settings → Agent Tools → Custom MCP → SSE |
+| **Cursor / Continue.dev** | Thêm entry kiểu `url: "http://localhost:8808/sse"` |
+
+**Ví dụ config Cursor với SSE:**
+
+```json
+{
+  "mcpServers": {
+    "dk-browser-sse": {
+      "url": "http://localhost:8808/sse"
+    }
+  }
+}
 ```
+
+> **Lưu ý**: Cả stdio và SSE đều dùng chung toàn bộ tools — không có giới hạn tính năng.
 
 ---
 
@@ -168,6 +176,7 @@ npx supergateway --stdio "node /PATH/TO/mcp-server/dist/index.js" --port 8808
 | `BROWSER_PROFILES_DIR` | `~/.dk-browser-profiles` | Thư mục lưu profile trình duyệt |
 | `BASE_DEBUG_PORT` | `9222` | Port CDP đầu tiên (mỗi profile +1) |
 | `WS_BRIDGE_PORT` | `9009` | Port WebSocket bridge với extension |
+| `DK_HTTP_PORT` | *(không set)* | Khi set, khởi động SSE server tại port này thay vì stdio |
 
 ---
 
@@ -193,9 +202,49 @@ echo "   args: [\"$(pwd)/dist/index.js\"]"
 Sau khi cấu hình xong, restart IDE/agent rồi gọi tool:
 
 ```
-ext_status → kiểm tra extension bridge
-ext_tabs_list → liệt kê tab đang mở
-profile_list → liệt kê browser profiles
+ext_status          → kiểm tra extension bridge
+ext_tabs_list       → liệt kê tab đang mở
+profile_list        → liệt kê browser profiles
+lighthouse_audit    → audit url bất kỳ (không cần extension)
 ```
 
 Nếu `ext_status` báo `connected: false` → kiểm tra extension đã được load và không có lỗi.
+
+---
+
+## 7. Tính năng mới (v0.4.0)
+
+### Console & Network Capture (qua Extension)
+
+```
+1. ext_inject_console_capture  → bật bắt log
+2. ext_inject_network_capture  → bật bắt request
+3. (thực hiện thao tác trên trang...)
+4. ext_get_console_logs        → đọc log
+5. ext_get_network_logs        → đọc requests (filter theo URL/status)
+6. ext_get_page_errors         → chỉ xem JS errors
+```
+
+### DOM Snapshot (token-efficient)
+
+```
+ext_get_dom_snapshot  → trả về role, selector, label cho mọi element hiển thị
+                        Tiết kiệm ~90% token so với full HTML
+```
+
+### Lighthouse Audit
+
+```
+lighthouse_audit url="https://example.com" categories=["performance","seo"]
+→ Trả về điểm và danh sách vấn đề cụ thể
+```
+
+> Yêu cầu Chrome được cài trên máy. Không cần extension hay profile.
+
+### SSE Transport
+
+```bash
+DK_HTTP_PORT=8808 node mcp-server/dist/index.js
+# Kết nối từ bất kỳ HTTP/SSE MCP client
+curl http://localhost:8808/health
+```

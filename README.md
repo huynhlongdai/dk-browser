@@ -3,7 +3,7 @@
 > **Tự động hóa trình duyệt đa profile qua MCP — tích hợp với Windsurf, Cursor, VS Code, Claude Desktop và mọi AI agent hỗ trợ MCP.**
 
 [![version](https://img.shields.io/badge/version-0.3.0-blue)](https://github.com/huynhlongdai/dk-browser)
-[![MCP](https://img.shields.io/badge/protocol-MCP%20stdio-green)](https://modelcontextprotocol.io)
+[![MCP](https://img.shields.io/badge/protocol-MCP%20stdio%20%7C%20SSE-green)](https://modelcontextprotocol.io)
 [![license](https://img.shields.io/badge/license-MIT-lightgrey)](#)
 
 ---
@@ -12,7 +12,7 @@
 
 **DK Browser** là bộ công cụ gồm hai thành phần phối hợp với nhau:
 
-1. **MCP Server** (Node.js) — Cung cấp hơn 80 MCP tools để AI agent điều khiển trình duyệt qua Chrome DevTools Protocol (CDP) và WebSocket bridge.
+1. **MCP Server** (Node.js) — Cung cấp hơn 90 MCP tools để AI agent điều khiển trình duyệt qua Chrome DevTools Protocol (CDP) và WebSocket bridge.
 2. **Chrome Extension** — Cầu nối WebSocket giữa MCP server và trình duyệt; cung cấp UI overlay, cursor animation, và các tính năng nâng cao không thể thực hiện qua CDP thuần.
 
 ```
@@ -22,9 +22,16 @@ DK Browser MCP Server  (Node.js)
     ├─ CDP  ──────────────────────────────→  Chrome/Edge/Brave (multi-profile)
     └─ WebSocket ws://127.0.0.1:9009  ───→  DK Browser Extension
                                                  ├─ Cursor overlay (Bezier animation)
-                                                 ├─ Mouse hold / drag
+                                                 ├─ Console / Network capture
+                                                 ├─ DOM Snapshot (accessibility tree)
+                                                 ├─ Mouse hold / drag / file upload
                                                  ├─ Recipe executor
                                                  └─ Alert / cookie / frame control
+
+# SSE mode (cho Hermes/Ollama/Open WebUI)
+DK_HTTP_PORT=8808 node mcp-server/dist/index.js
+→  http://0.0.0.0:8808/sse   (SSE endpoint)
+→  http://0.0.0.0:8808/health (status)
 ```
 
 ---
@@ -50,6 +57,11 @@ DK Browser MCP Server  (Node.js)
 | **Human behavior** | Random delays, mouse jitter, scroll simulation |
 | **Network** | Block/mock network requests |
 | **Device emulation** | Emulate mobile/desktop device viewport |
+| **Console capture** | Intercept console.log/warn/error + JS errors + unhandled rejections |
+| **Network monitor** | Capture fetch + XHR requests (URL, method, status, duration) |
+| **DOM Snapshot** | Lightweight accessibility tree — thay thế raw HTML, tiết kiệm 90% token |
+| **Lighthouse** | Audit SEO, Performance (LCP/FCP/CLS), Accessibility (WCAG), Best Practices |
+| **SSE transport** | Expose MCP qua HTTP/SSE — kết nối Hermes, Ollama, Open WebUI |
 
 ---
 
@@ -147,6 +159,18 @@ npm run build
 | `ext_wait_url_changed` | Chờ URL thay đổi |
 | `ext_screenshot` | Chụp ảnh qua extension |
 | `ext_cursor_move` / `ext_cursor_click` | Điều khiển cursor animation |
+| `ext_inject_console_capture` | Bật capture console.log/warn/error + JS errors |
+| `ext_get_console_logs` | Đọc logs đã bắt được (clear tùy chọn) |
+| `ext_get_page_errors` | Chỉ lấy error-level logs |
+| `ext_inject_network_capture` | Bật capture fetch/XHR requests |
+| `ext_get_network_logs` | Đọc requests (filter URL/status) |
+| `ext_get_dom_snapshot` | Accessibility tree nhẹ — role/selector/label/value |
+
+### Lighthouse & Audits
+
+| Tool | Mô tả |
+|------|-------|
+| `lighthouse_audit` | Chạy Lighthouse: Performance (LCP/FCP/CLS), Accessibility (WCAG), SEO, Best Practices |
 
 ### Recipe System
 
@@ -190,6 +214,7 @@ Chạy recipe "daily-check"
 | `BROWSER_PROFILES_DIR` | `~/.dk-browser-profiles` | Thư mục lưu Chrome profiles |
 | `BASE_DEBUG_PORT` | `9222` | Port CDP đầu tiên (tăng dần theo profile) |
 | `WS_BRIDGE_PORT` | `9009` | Port WebSocket bridge với extension |
+| `DK_HTTP_PORT` | *(unset)* | Set để expose SSE endpoint thay vì stdio (ví dụ: `8808`) |
 
 ---
 
