@@ -195,10 +195,14 @@ function connectBridge() {
     return;
   }
 
-  wsBridge.onopen = () => {
+  wsBridge.onopen = async () => {
     console.log("DK Browser: bridge connected to MCP server");
     clearTimeout(wsReconnectTimer);
     chrome.storage.local.set({ dk_bridge_connected: true });
+    // Send hello handshake so bridge can identify which browser instance this is
+    const stored = await chrome.storage.local.get("dk_profile_id");
+    const profileId = stored.dk_profile_id || null;
+    wsBridge.send(JSON.stringify({ type: "hello", profileId }));
   };
 
   wsBridge.onclose = () => {
