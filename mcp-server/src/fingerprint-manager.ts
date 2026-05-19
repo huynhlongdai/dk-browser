@@ -376,6 +376,8 @@ export class FingerprintManager {
     const chromeMajor = chromeMatch?.[1]?.split(".")[0] ?? null;
     const chromeFull  = chromeMatch?.[1] ?? null;
     const isChrome = chromeMajor !== null;
+    const isEdge = /Edg\//.test(fp.userAgent);
+    const chromeBrandName = isEdge ? "Microsoft Edge" : "Google Chrome";
 
     const uadPlatform = fp.platform === "Win32"    ? "Windows"
                       : fp.platform === "MacIntel"  ? "macOS"
@@ -394,12 +396,12 @@ export class FingerprintManager {
       brands: [
         { brand: "Not A;Brand",    version: "8"           },
         { brand: "Chromium",       version: chromeMajor!  },
-        { brand: "Google Chrome",  version: chromeMajor!  },
+        { brand: chromeBrandName,  version: chromeMajor!  },
       ],
       fullVersionList: [
         { brand: "Not A;Brand",    version: "8.0.0.0"    },
         { brand: "Chromium",       version: chromeFull!  },
-        { brand: "Google Chrome",  version: chromeFull!  },
+        { brand: chromeBrandName,  version: chromeFull!  },
       ],
       platform:        uadPlatform,
       platformVersion: uadPlatformVer,
@@ -471,10 +473,11 @@ function buildFingerprintScript(fp: AntiDetectFingerprint): string {
   // ── [0] Function.prototype.toString — make patches look native ─────────
   const __nativeFns = new WeakSet();
   const __origFnStr = Function.prototype.toString;
-  const __patchedStr = function() {
+  const __patchedStr = function toString() {
     if (__nativeFns.has(this)) return 'function ' + (this.name || '') + '() { [native code] }';
     return __origFnStr.call(this);
   };
+  Object.defineProperty(__patchedStr, 'name', { value: 'toString', configurable: true });
   Object.defineProperty(Function.prototype, 'toString', { value: __patchedStr, configurable: true, writable: true });
   __nativeFns.add(__patchedStr);
 
@@ -541,13 +544,22 @@ function buildFingerprintScript(fp: AntiDetectFingerprint): string {
       Object.defineProperty(Navigator.prototype, 'userAgentData',
         { get: __markNative(() => undefined), configurable: true });
     } else if (__isChrome && typeof NavigatorUAData !== 'undefined') {
-      // Chrome UA: override brands/platform on the prototype to match CDP values
-      const __brands = [
+      // Chrome/Edge UA: override brands/platform on the prototype to match CDP values
+      const __isEdge = new RegExp('Edg/').test(${JSON.stringify(fp.userAgent)});
+      const __brands = __isEdge ? [
+        { brand: 'Not A;Brand',   version: '8'           },
+        { brand: 'Chromium',      version: '${chromeMajor}' },
+        { brand: 'Microsoft Edge', version: '${chromeMajor}' },
+      ] : [
         { brand: 'Not A;Brand',   version: '8'           },
         { brand: 'Chromium',      version: '${chromeMajor}' },
         { brand: 'Google Chrome', version: '${chromeMajor}' },
       ];
-      const __fullList = [
+      const __fullList = __isEdge ? [
+        { brand: 'Not A;Brand',   version: '8.0.0.0'    },
+        { brand: 'Chromium',      version: '${chromeFull}' },
+        { brand: 'Microsoft Edge', version: '${chromeFull}' },
+      ] : [
         { brand: 'Not A;Brand',   version: '8.0.0.0'    },
         { brand: 'Chromium',      version: '${chromeFull}' },
         { brand: 'Google Chrome', version: '${chromeFull}' },
