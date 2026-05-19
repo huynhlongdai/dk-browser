@@ -125,17 +125,14 @@ const UA_POOLS: Record<Exclude<FingerprintPlatform, "auto">, UAEntry[]> = {
   "desktop-mac": [
     { ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36", platform: "MacIntel", oscpu: "Intel Mac OS X 10_15_7", appVersion: "5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36", platformType: "desktop-mac", isMobile: false, vendor: "Google Inc.", maxTouchPoints: 0 },
     { ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36", platform: "MacIntel", oscpu: "Intel Mac OS X 10_15_7", appVersion: "5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36", platformType: "desktop-mac", isMobile: false, vendor: "Google Inc.", maxTouchPoints: 0 },
-    { ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Safari/605.1.15", platform: "MacIntel", oscpu: "Intel Mac OS X 10_15_7", appVersion: "5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15", platformType: "desktop-mac", isMobile: false, vendor: "Apple Computer, Inc.", maxTouchPoints: 0 },
   ],
   "desktop-windows": [
     { ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36", platform: "Win32", oscpu: "Windows NT 10.0; Win64; x64", appVersion: "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", platformType: "desktop-windows", isMobile: false, vendor: "Google Inc.", maxTouchPoints: 0 },
     { ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36 Edg/135.0.0.0", platform: "Win32", oscpu: "Windows NT 10.0; Win64; x64", appVersion: "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", platformType: "desktop-windows", isMobile: false, vendor: "Google Inc.", maxTouchPoints: 0 },
     { ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36 Edg/136.0.0.0", platform: "Win32", oscpu: "Windows NT 10.0; Win64; x64", appVersion: "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", platformType: "desktop-windows", isMobile: false, vendor: "Google Inc.", maxTouchPoints: 0 },
-    { ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:136.0) Gecko/20100101 Firefox/136.0", platform: "Win32", oscpu: "Windows NT 10.0; Win64; x64", appVersion: "5.0 (Windows)", platformType: "desktop-windows", isMobile: false, vendor: "", maxTouchPoints: 0 },
   ],
   "desktop-linux": [
     { ua: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36", platform: "Linux x86_64", oscpu: "Linux x86_64", appVersion: "5.0 (X11; Linux x86_64) AppleWebKit/537.36", platformType: "desktop-linux", isMobile: false, vendor: "Google Inc.", maxTouchPoints: 0 },
-    { ua: "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:136.0) Gecko/20100101 Firefox/136.0", platform: "Linux x86_64", oscpu: "Linux x86_64", appVersion: "5.0 (X11)", platformType: "desktop-linux", isMobile: false, vendor: "", maxTouchPoints: 0 },
   ],
   "mobile-android": [
     { ua: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.6478.122 Mobile Safari/537.36", platform: "Linux armv8l", oscpu: "Linux armv8l", appVersion: "5.0 (Linux; Android 14; Pixel 8)", platformType: "mobile-android", isMobile: true, vendor: "Google Inc.", maxTouchPoints: 5 },
