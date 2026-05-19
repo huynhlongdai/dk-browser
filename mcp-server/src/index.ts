@@ -1,9 +1,11 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
+import http from "http";
 import { ProfileManager } from "./profile-manager.js";
 import {
   navigate,
@@ -55,6 +57,7 @@ import { capabilityManager } from "./capability-proposals.js";
 import { fingerprintManager, type FingerprintPlatform } from "./fingerprint-manager.js";
 import { solveCaptcha, detectCaptcha, loadCaptchaConfig, saveCaptchaConfig, type CaptchaBackend } from "./captcha-solver.js";
 import { solveWithAI, loadAIConfig, saveAIConfig, AI_PROVIDER_DEFAULTS, type AIProvider } from "./captcha-ai-solver.js";
+import { runLighthouseAudit, type AuditCategory } from "./lighthouse-auditor.js";
 
 const profileManager = new ProfileManager();
 const bridge = new ExtensionBridge(9009);
@@ -586,6 +589,64 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { tabId: { type: "number" } }, required: ["tabId"] } },
   { name: "ext_detect_alert",   description: "Wait and detect if a JavaScript dialog appears within timeout. Returns dialog type and message.",
     inputSchema: { type: "object", properties: { tabId: { type: "number" }, timeout: { type: "number" } }, required: ["tabId"] } },
+
+  // ── Console logs ─────────────────────────────────────────────────────────
+  { name: "ext_inject_console_capture",
+    description: "Inject console interceptor into a tab. Must be called once per page to start capturing logs. Captures log/warn/error/info/debug + JS errors + unhandled rejections.",
+    inputSchema: { type: "object", properties: { tabId: { type: "number" } }, required: ["tabId"] } },
+  { name: "ext_get_console_logs",
+    description: "Get captured console logs from a tab (after ext_inject_console_capture). Returns array of {level, ts, msg}.",
+    inputSchema: { type: "object", properties: {
+      tabId:  { type: "number" },
+      clear:  { type: "boolean", description: "Clear the log buffer after reading (default false)" },
+    }, required: ["tabId"] } },
+  { name: "ext_clear_console_logs",
+    description: "Clear the console log buffer in a tab.",
+    inputSchema: { type: "object", properties: { tabId: { type: "number" } }, required: ["tabId"] } },
+  { name: "ext_get_page_errors",
+    description: "Get only error-level console logs (JS errors, unhandled rejections). Requires ext_inject_console_capture first.",
+    inputSchema: { type: "object", properties: { tabId: { type: "number" } }, required: ["tabId"] } },
+
+  // ── Network monitoring ────────────────────────────────────────────────────
+  { name: "ext_inject_network_capture",
+    description: "Inject fetch/XHR interceptor into a tab to capture network requests. Must be called once per page.",
+    inputSchema: { type: "object", properties: { tabId: { type: "number" } }, required: ["tabId"] } },
+  { name: "ext_get_network_logs",
+    description: "Get captured network requests (fetch + XHR) from a tab (after ext_inject_network_capture). Returns array of {type, url, method, status, duration, ts}.",
+    inputSchema: { type: "object", properties: {
+      tabId:        { type: "number" },
+      clear:        { type: "boolean", description: "Clear buffer after reading" },
+      filterUrl:    { type: "string",  description: "Only return requests whose URL contains this string" },
+      filterStatus: { type: "number",  description: "Only return requests with this HTTP status code" },
+    }, required: ["tabId"] } },
+
+  // ── DOM Snapshot ──────────────────────────────────────────────────────────
+  { name: "ext_get_dom_snapshot",
+    description: "Get a lightweight DOM/accessibility snapshot of a tab. Returns page title, URL, and all visible interactive elements (links, buttons, inputs, headings) with role, selector, label, and value. Token-efficient alternative to full HTML.",
+    inputSchema: { type: "object", properties: {
+      tabId:       { type: "number" },
+      maxElements: { type: "number", description: "Max elements to return (default 200)" },
+    }, required: ["tabId"] } },
+
+  // ── Lighthouse Audits ─────────────────────────────────────────────────────
+  {
+    name: "lighthouse_audit",
+    description: "Run a Lighthouse audit on a URL. Checks Performance (Core Web Vitals: LCP, FCP, TBT, CLS), Accessibility (WCAG compliance), SEO (meta, canonical, robots), and Best Practices (HTTPS, vulnerabilities). Returns scores and actionable issues. Requires Chrome installed on the machine.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        url:            { type: "string",  description: "URL to audit (must be publicly accessible or on localhost)" },
+        categories:     {
+          type: "array",
+          items: { type: "string", enum: ["performance", "accessibility", "seo", "best-practices", "all"] },
+          description: "Which categories to audit (default: ['all']). Use a subset for faster results.",
+        },
+        debuggingPort:  { type: "number",  description: "Chrome remote debugging port if you want to reuse an existing browser (optional)" },
+        timeout:        { type: "number",  description: "Max ms to wait for audit (default: 90000)" },
+      },
+      required: ["url"],
+    },
+  },
 
   {
     name: "ext_scroll",
@@ -1347,12 +1408,7 @@ const TOOLS = [
   },
 ];
 
-server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
-
-server.setRequestHandler(CallToolRequestSchema, async (request) => {
-  const { name, arguments: args } = request.params;
-  const a = (args ?? {}) as Record<string, unknown>;
-
+async function callToolDispatcher(name: string, a: Record<string, unknown>) {
   try {
     if (name.startsWith("ext_")) {
       return await handleBridgeTool(name, a);
@@ -2294,6 +2350,17 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         return { content };
       }
 
+      // ── Lighthouse Audits ──────────────────────────────────────────────────
+      case "lighthouse_audit": {
+        const report = await runLighthouseAudit({
+          url: a.url as string,
+          categories: (a.categories as AuditCategory[] | undefined) ?? ["all"],
+          debuggingPort: a.debuggingPort as number | undefined,
+          timeout: a.timeout as number | undefined,
+        });
+        return { content: [{ type: "text", text: report }] };
+      }
+
       default:
         throw new Error(`Unknown tool: ${name}`);
     }
@@ -2304,6 +2371,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       isError: true,
     };
   }
+}
+
+server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
+server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  const { name, arguments: args } = request.params;
+  return callToolDispatcher(name, (args ?? {}) as Record<string, unknown>);
 });
 
 // ── Extension Bridge Tool Handlers ──────────────────────────────────────────
@@ -2673,15 +2746,131 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
       return { content: [{ type: "text", text: r.detected ? `Alert detected: type="${r.type}", message="${r.message}"` : "No alert detected" }] };
     }
 
+    // ── Console logs ──────────────────────────────────────────────────────────
+    case "ext_inject_console_capture": {
+      await bridge.send("scripting.injectConsoleCapture", { tabId: a.tabId });
+      return { content: [{ type: "text", text: "Console capture injected. Call ext_get_console_logs to read logs." }] };
+    }
+    case "ext_get_console_logs": {
+      const r = await bridge.send("scripting.getConsoleLogs", { tabId: a.tabId, clear: a.clear }) as { logs: unknown[] };
+      const formatted = r.logs.map((l: any) => `[${l.level?.toUpperCase()}] ${new Date(l.ts).toISOString()} — ${l.msg}`).join("\n");
+      return { content: [{ type: "text", text: formatted || "(no logs captured)" }] };
+    }
+    case "ext_clear_console_logs": {
+      await bridge.send("scripting.clearConsoleLogs", { tabId: a.tabId });
+      return { content: [{ type: "text", text: "Console log buffer cleared." }] };
+    }
+    case "ext_get_page_errors": {
+      const r = await bridge.send("scripting.getPageErrors", { tabId: a.tabId }) as { errors: unknown[] };
+      const formatted = (r.errors as any[]).map(l => `[ERROR] ${new Date(l.ts).toISOString()} — ${l.msg}`).join("\n");
+      return { content: [{ type: "text", text: formatted || "(no errors — call ext_inject_console_capture first if not done yet)" }] };
+    }
+
+    // ── Network monitoring ────────────────────────────────────────────────────
+    case "ext_inject_network_capture": {
+      await bridge.send("scripting.injectNetworkCapture", { tabId: a.tabId });
+      return { content: [{ type: "text", text: "Network capture injected. Call ext_get_network_logs to read requests." }] };
+    }
+    case "ext_get_network_logs": {
+      const r = await bridge.send("scripting.getNetworkLogs", {
+        tabId: a.tabId, clear: a.clear, filterUrl: a.filterUrl, filterStatus: a.filterStatus,
+      }) as { logs: unknown[] };
+      const formatted = (r.logs as any[]).map(l =>
+        `[${l.type?.toUpperCase()}] ${l.method} ${l.url} → ${l.status} (${l.duration}ms)${l.error ? ` ERROR: ${l.error}` : ""}`
+      ).join("\n");
+      return { content: [{ type: "text", text: formatted || "(no network requests captured)" }] };
+    }
+
+    // ── DOM Snapshot ──────────────────────────────────────────────────────────
+    case "ext_get_dom_snapshot": {
+      const r = await bridge.send("scripting.getDomSnapshot", { tabId: a.tabId, maxElements: a.maxElements }) as {
+        title: string; url: string; elements: Array<{ role: string; selector: string; label: string; value?: string; href?: string; level?: number }>;
+      };
+      const lines = [
+        `Page: ${r.title}`,
+        `URL: ${r.url}`,
+        `Elements (${r.elements.length}):`,
+        ...r.elements.map(el => {
+          let s = `  [${el.role}] ${el.selector}`;
+          if (el.label) s += ` — "${el.label}"`;
+          if (el.value) s += ` = "${el.value}"`;
+          if (el.href) s += ` (${el.href})`;
+          if (el.level) s += ` (h${el.level})`;
+          return s;
+        }),
+      ];
+      return { content: [{ type: "text", text: lines.join("\n") }] };
+    }
+
     default:
       throw new Error(`Unknown bridge tool: ${name}`);
   }
 }
 
 async function main() {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
-  process.stderr.write(`dk-browser MCP server running (extension bridge: ws://127.0.0.1:${bridge.port})\n`);
+  const httpPort = process.env.DK_HTTP_PORT ? parseInt(process.env.DK_HTTP_PORT) : null;
+
+  if (httpPort) {
+    // ── SSE/HTTP transport (for remote agents: Hermes, Ollama, Open WebUI, etc.)
+    const sseTransports = new Map<string, SSEServerTransport>();
+
+    const httpServer = http.createServer(async (req, res) => {
+      const url = new URL(req.url ?? "/", `http://localhost:${httpPort}`);
+
+      // CORS headers
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+      if (req.method === "OPTIONS") { res.writeHead(204); res.end(); return; }
+
+      if (url.pathname === "/sse" && req.method === "GET") {
+        // SSE endpoint — client connects here
+        const transport = new SSEServerTransport("/message", res);
+        sseTransports.set(transport.sessionId, transport);
+        res.on("close", () => sseTransports.delete(transport.sessionId));
+        const sseServer = new Server({ name: "dk-browser", version: "0.3.0" }, { capabilities: { tools: {} } });
+        configureServer(sseServer);
+        await sseServer.connect(transport);
+        process.stderr.write(`[sse] Client connected: ${transport.sessionId}\n`);
+      } else if (url.pathname === "/message" && req.method === "POST") {
+        // SSE message endpoint
+        const sessionId = url.searchParams.get("sessionId") ?? "";
+        const transport = sseTransports.get(sessionId);
+        if (!transport) { res.writeHead(404); res.end("Session not found"); return; }
+        await transport.handlePostMessage(req, res);
+      } else if (url.pathname === "/" || url.pathname === "/health") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({
+          name: "dk-browser-mcp",
+          version: "0.3.0",
+          transport: "SSE",
+          endpoints: { sse: "/sse", message: "/message" },
+          bridge: { connected: bridge.isConnected, port: bridge.port },
+        }));
+      } else {
+        res.writeHead(404); res.end("Not found");
+      }
+    });
+
+    httpServer.listen(httpPort, "0.0.0.0", () => {
+      process.stderr.write(`dk-browser MCP server (SSE) listening on http://0.0.0.0:${httpPort}/sse\n`);
+      process.stderr.write(`dk-browser MCP server (bridge) ws://127.0.0.1:${bridge.port}\n`);
+    });
+  } else {
+    // ── Default: stdio transport (Windsurf, Cursor, Claude Desktop, VS Code)
+    const transport = new StdioServerTransport();
+    await server.connect(transport);
+    process.stderr.write(`dk-browser MCP server running (stdio) | bridge: ws://127.0.0.1:${bridge.port}\n`);
+    process.stderr.write(`TIP: Set DK_HTTP_PORT=8808 to also expose SSE endpoint for remote agents\n`);
+  }
+}
+
+function configureServer(s: Server) {
+  s.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
+  s.setRequestHandler(CallToolRequestSchema, async (req) => {
+    const { name, arguments: args } = req.params;
+    return callToolDispatcher(name, (args ?? {}) as Record<string, unknown>);
+  });
 }
 
 main().catch((e) => {

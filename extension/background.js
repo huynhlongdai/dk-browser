@@ -1015,6 +1015,173 @@ async function dispatchBridgeCommand(method, params) {
       });
     }
 
+    // ── Console logs capture ──────────────────────────────────────────────────
+    case "scripting.injectConsoleCapture": {
+      await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        func: () => {
+          if (window.__dk_console_hooked) return;
+          window.__dk_console_hooked = true;
+          window.__dk_console_logs = [];
+          for (const level of ["log", "warn", "error", "info", "debug"]) {
+            const orig = console[level].bind(console);
+            console[level] = (...args) => {
+              orig(...args);
+              window.__dk_console_logs.push({
+                level,
+                ts: Date.now(),
+                msg: args.map(a => { try { return typeof a === "object" ? JSON.stringify(a) : String(a); } catch { return "[object]"; } }).join(" "),
+              });
+              if (window.__dk_console_logs.length > 300) window.__dk_console_logs.shift();
+            };
+          }
+          window.addEventListener("error", (e) => {
+            window.__dk_console_logs.push({ level: "error", ts: Date.now(), msg: `[JSError] ${e.message} at ${e.filename}:${e.lineno}:${e.colno}` });
+          });
+          window.addEventListener("unhandledrejection", (e) => {
+            window.__dk_console_logs.push({ level: "error", ts: Date.now(), msg: `[UnhandledRejection] ${String(e.reason)}` });
+          });
+        },
+      });
+      return { ok: true };
+    }
+
+    case "scripting.getConsoleLogs": {
+      const r = await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        func: (clear) => {
+          const logs = window.__dk_console_logs ?? [];
+          if (clear) window.__dk_console_logs = [];
+          return logs;
+        },
+        args: [params.clear ?? false],
+      });
+      return { logs: r[0]?.result ?? [] };
+    }
+
+    case "scripting.clearConsoleLogs": {
+      await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        func: () => { window.__dk_console_logs = []; },
+      });
+      return { ok: true };
+    }
+
+    // ── Network monitoring via fetch/XHR interceptor ──────────────────────────
+    case "scripting.injectNetworkCapture": {
+      await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        func: () => {
+          if (window.__dk_network_hooked) return;
+          window.__dk_network_hooked = true;
+          window.__dk_network_logs = [];
+
+          const origFetch = window.fetch.bind(window);
+          window.fetch = async function(input, init) {
+            const url = typeof input === "string" ? input : (input instanceof URL ? input.href : (input?.url ?? String(input)));
+            const method = (init?.method ?? "GET").toUpperCase();
+            const ts = Date.now();
+            try {
+              const resp = await origFetch(input, init);
+              window.__dk_network_logs.push({ type: "fetch", url, method, status: resp.status, duration: Date.now() - ts, ts });
+              if (window.__dk_network_logs.length > 200) window.__dk_network_logs.shift();
+              return resp;
+            } catch (e) {
+              window.__dk_network_logs.push({ type: "fetch", url, method, status: 0, error: String(e), duration: Date.now() - ts, ts });
+              if (window.__dk_network_logs.length > 200) window.__dk_network_logs.shift();
+              throw e;
+            }
+          };
+
+          const origOpen = XMLHttpRequest.prototype.open;
+          const origSend = XMLHttpRequest.prototype.send;
+          XMLHttpRequest.prototype.open = function(method, url) {
+            this.__dk_method = method;
+            this.__dk_url = String(url);
+            this.__dk_ts = Date.now();
+            return origOpen.apply(this, arguments);
+          };
+          XMLHttpRequest.prototype.send = function() {
+            this.addEventListener("loadend", () => {
+              window.__dk_network_logs.push({ type: "xhr", url: this.__dk_url, method: this.__dk_method, status: this.status, duration: Date.now() - (this.__dk_ts || 0), ts: this.__dk_ts || Date.now() });
+              if (window.__dk_network_logs.length > 200) window.__dk_network_logs.shift();
+            });
+            return origSend.apply(this, arguments);
+          };
+        },
+      });
+      return { ok: true };
+    }
+
+    case "scripting.getNetworkLogs": {
+      const r = await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        func: (clear, filterUrl, filterStatus) => {
+          let logs = window.__dk_network_logs ?? [];
+          if (filterUrl) logs = logs.filter(l => l.url.includes(filterUrl));
+          if (filterStatus != null) logs = logs.filter(l => l.status === filterStatus);
+          if (clear) window.__dk_network_logs = [];
+          return logs;
+        },
+        args: [params.clear ?? false, params.filterUrl ?? null, params.filterStatus ?? null],
+      });
+      return { logs: r[0]?.result ?? [] };
+    }
+
+    // ── DOM Snapshot (lightweight accessibility tree) ─────────────────────────
+    case "scripting.getDomSnapshot": {
+      const r = await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        func: (maxElements) => {
+          function getRole(el) {
+            const role = el.getAttribute("role");
+            if (role) return role;
+            const tag = el.tagName.toLowerCase();
+            const type = (el.getAttribute("type") ?? "").toLowerCase();
+            const map = { a: "link", button: "button", textarea: "textbox", select: "combobox",
+              img: "img", h1: "heading", h2: "heading", h3: "heading", h4: "heading", h5: "heading", h6: "heading",
+              nav: "navigation", main: "main", header: "banner", footer: "contentinfo", form: "form",
+              input: type === "checkbox" ? "checkbox" : type === "radio" ? "radio" : type === "submit" ? "button" : "input",
+            };
+            return map[tag] ?? tag;
+          }
+          function getLabel(el) {
+            return (el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.getAttribute("alt") ||
+              el.getAttribute("title") || el.textContent?.trim().slice(0, 120) || "").trim();
+          }
+          function getSelector(el) {
+            const id = el.id ? `#${el.id}` : "";
+            const cls = typeof el.className === "string" ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(c => `.${c}`).join("") : "";
+            return `${el.tagName.toLowerCase()}${id}${cls}`;
+          }
+          const sel = "a[href],button,input,textarea,select,h1,h2,h3,h4,h5,h6,[role],form,nav,main,[aria-label],[placeholder],[data-testid]";
+          const elements = Array.from(document.querySelectorAll(sel))
+            .filter(el => { const s = window.getComputedStyle(el); return s.display !== "none" && s.visibility !== "hidden" && el.offsetParent !== null; })
+            .slice(0, maxElements)
+            .map(el => {
+              const obj = { role: getRole(el), selector: getSelector(el), label: getLabel(el) };
+              if (el.value !== undefined && el.value !== "") obj.value = el.value;
+              if (el.href) obj.href = el.href;
+              const lvl = el.tagName.match(/^H(\d)$/i);
+              if (lvl) obj.level = Number(lvl[1]);
+              return obj;
+            });
+          return { title: document.title, url: location.href, elements };
+        },
+        args: [params.maxElements ?? 200],
+      });
+      return r[0]?.result ?? { title: "", url: "", elements: [] };
+    }
+
+    // ── Page errors ───────────────────────────────────────────────────────────
+    case "scripting.getPageErrors": {
+      const r = await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        func: () => (window.__dk_console_logs ?? []).filter(l => l.level === "error"),
+      });
+      return { errors: r[0]?.result ?? [] };
+    }
+
     // ── Screen recording (Antigravity-inspired) ───────────────────────────────
     case "recording.start": {
       const allTabs = await chrome.tabs.query({});
