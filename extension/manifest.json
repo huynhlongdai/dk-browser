@@ -28,7 +28,9 @@
     "alarms",
     "notifications",
     "webRequest",
-    "cookies"
+    "cookies",
+    "history",
+    "bookmarks"
   ],
   "host_permissions": ["<all_urls>"],
   "background": {

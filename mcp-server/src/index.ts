@@ -591,6 +591,57 @@ const TOOLS = [
       action:  { type: "string", enum: ["set", "remove", "clear"], description: "default: set" },
     }, required: ["tabId"] } },
 
+  // ── Sprint 2: History & Bookmarks ─────────────────────────────────────────
+  { name: "ext_get_history",
+    description: "Search browser history with optional text filter and time range.",
+    inputSchema: { type: "object", properties: {
+      text:        { type: "string",  description: "Search text (empty = all recent)" },
+      maxResults:  { type: "number",  description: "Max results (default 50)" },
+      startTime:   { type: "number",  description: "Start timestamp ms" },
+      endTime:     { type: "number",  description: "End timestamp ms" },
+    }, required: [] } },
+  { name: "ext_get_bookmarks",
+    description: "List all bookmarks or search by keyword.",
+    inputSchema: { type: "object", properties: {
+      query: { type: "string", description: "Search keyword (omit to list all)" },
+    }, required: [] } },
+  { name: "ext_add_bookmark",
+    description: "Add a new bookmark.",
+    inputSchema: { type: "object", properties: {
+      title:    { type: "string" },
+      url:      { type: "string" },
+      parentId: { type: "string", description: "Parent folder ID (optional)" },
+    }, required: ["title", "url"] } },
+  { name: "ext_remove_bookmark",
+    description: "Delete a bookmark by its ID.",
+    inputSchema: { type: "object", properties: {
+      id: { type: "string", description: "Bookmark ID from ext_get_bookmarks" },
+    }, required: ["id"] } },
+
+  // ── Sprint 2: Network Throttle ────────────────────────────────────────────
+  { name: "ext_throttle_network",
+    description: "Simulate network conditions (Offline, Slow 3G, Fast 3G, Slow 4G, Fast 4G, none). Uses Chrome Debugger API.",
+    inputSchema: { type: "object", properties: {
+      tabId:  { type: "number" },
+      preset: { type: "string", enum: ["offline", "slow3g", "fast3g", "slow4g", "fast4g", "none"], description: "Network preset (default: none = reset)" },
+    }, required: ["tabId"] } },
+
+  // ── Sprint 2: Viewport Resize ─────────────────────────────────────────────
+  { name: "ext_resize_viewport",
+    description: "Change viewport dimensions to test responsive designs. Uses Chrome Debugger API.",
+    inputSchema: { type: "object", properties: {
+      tabId:             { type: "number" },
+      width:             { type: "number", description: "Viewport width (default 375)" },
+      height:            { type: "number", description: "Viewport height (default 812)" },
+      deviceScaleFactor: { type: "number", description: "DPR (default 2)" },
+      mobile:            { type: "boolean", description: "Emulate mobile (default true)" },
+    }, required: ["tabId"] } },
+  { name: "ext_reset_viewport",
+    description: "Reset viewport to normal desktop size.",
+    inputSchema: { type: "object", properties: {
+      tabId: { type: "number" },
+    }, required: ["tabId"] } },
+
   // ── Keyboard extras ──────────────────────────────────────────────────────
   { name: "ext_file_upload",    description: "Upload file(s) to an input[type=file] element. Provide absolute file paths.",
     inputSchema: { type: "object", properties: { tabId: { type: "number" }, selector: { type: "string" }, filePaths: { type: "array", items: { type: "string" } } }, required: ["tabId", "filePaths"] } },
@@ -2765,6 +2816,47 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
       const r = await bridge.send("scripting.setStorage", { tabId: a.tabId, type: a.type, key: a.key, value: a.value, action: a.action }) as { ok: boolean; length: number };
       const action = a.action ?? "set";
       return { content: [{ type: "text", text: r.ok ? `Storage ${action}: "${a.key}" — ${r.length} key(s) total` : "Storage operation failed" }] };
+    }
+
+    // ── Sprint 2: History & Bookmarks ─────────────────────────────────────────
+    case "ext_get_history": {
+      const items = await bridge.send("history.search", { text: a.text, maxResults: a.maxResults, startTime: a.startTime, endTime: a.endTime }) as Array<{url:string;title:string;visitCount:number;lastVisitTime:number}>;
+      const text = items.length
+        ? items.map(h => `[${h.visitCount}x] ${h.title ?? "(no title)"}\n  ${h.url}`).join("\n")
+        : "(no history found)";
+      return { content: [{ type: "text", text: `${items.length} history item(s):\n${text}` }] };
+    }
+    case "ext_get_bookmarks": {
+      const method = a.query ? "bookmarks.search" : "bookmarks.getTree";
+      const items = await bridge.send(method, { query: a.query }) as Array<{id:string;title:string;url:string}>;
+      const text = items.length
+        ? items.map(b => `[${b.id}] ${b.title ?? "(folder)"}\n  ${b.url ?? ""}`).join("\n")
+        : "(no bookmarks found)";
+      return { content: [{ type: "text", text: `${items.length} bookmark(s):\n${text}` }] };
+    }
+    case "ext_add_bookmark": {
+      const b = await bridge.send("bookmarks.create", { title: a.title, url: a.url, parentId: a.parentId }) as {id:string;title:string;url:string};
+      return { content: [{ type: "text", text: `Bookmark added: [${b.id}] ${b.title} — ${b.url}` }] };
+    }
+    case "ext_remove_bookmark": {
+      await bridge.send("bookmarks.remove", { id: a.id });
+      return { content: [{ type: "text", text: `Bookmark ${a.id} removed` }] };
+    }
+
+    // ── Sprint 2: Network Throttle ────────────────────────────────────────────
+    case "ext_throttle_network": {
+      const r = await bridge.send("network.throttle", { tabId: a.tabId, preset: a.preset ?? "none" }) as { ok: boolean; preset: string };
+      return { content: [{ type: "text", text: r.ok ? `Network throttled: ${r.preset}` : "Throttle failed" }] };
+    }
+
+    // ── Sprint 2: Viewport Resize ─────────────────────────────────────────────
+    case "ext_resize_viewport": {
+      const r = await bridge.send("browser.resizeViewport", { tabId: a.tabId, width: a.width, height: a.height, deviceScaleFactor: a.deviceScaleFactor, mobile: a.mobile }) as { ok: boolean; width: number; height: number };
+      return { content: [{ type: "text", text: r.ok ? `Viewport set to ${r.width}x${r.height}` : "Resize failed" }] };
+    }
+    case "ext_reset_viewport": {
+      const r = await bridge.send("browser.resetViewport", { tabId: a.tabId }) as { ok: boolean };
+      return { content: [{ type: "text", text: r.ok ? "Viewport reset to desktop" : "Reset failed" }] };
     }
 
     // ── Keyboard extras ──────────────────────────────────────────────────────

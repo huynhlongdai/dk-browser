@@ -931,6 +931,94 @@ async function dispatchBridgeCommand(method, params) {
       return results[0]?.result ?? { ok: false };
     }
 
+    // ── Sprint 2: Browser History ─────────────────────────────────────────────
+    case "history.search": {
+      const q = {
+        text:       params.text       ?? "",
+        maxResults: params.maxResults ?? 50,
+      };
+      if (params.startTime) q.startTime = params.startTime;
+      if (params.endTime)   q.endTime   = params.endTime;
+      const items = await chrome.history.search(q);
+      return items.map(h => ({ url: h.url, title: h.title, visitCount: h.visitCount, lastVisitTime: h.lastVisitTime }));
+    }
+
+    // ── Sprint 2: Bookmarks ───────────────────────────────────────────────────
+    case "bookmarks.search": {
+      const results = await chrome.bookmarks.search(params.query ?? "");
+      return results.map(b => ({ id: b.id, title: b.title, url: b.url, parentId: b.parentId }));
+    }
+    case "bookmarks.getTree": {
+      const tree = await chrome.bookmarks.getTree();
+      function flatten(nodes, depth = 0) {
+        const out = [];
+        for (const n of nodes) {
+          if (n.url) out.push({ id: n.id, title: n.title, url: n.url });
+          if (n.children) out.push(...flatten(n.children, depth + 1));
+        }
+        return out;
+      }
+      return flatten(tree);
+    }
+    case "bookmarks.create": {
+      const node = await chrome.bookmarks.create({ title: params.title, url: params.url, parentId: params.parentId });
+      return { id: node.id, title: node.title, url: node.url };
+    }
+    case "bookmarks.remove": {
+      await chrome.bookmarks.remove(params.id);
+      return { ok: true };
+    }
+
+    // ── Sprint 2: Network debugger — capture response bodies ──────────────────
+    case "network.startCapture": {
+      const tabId = params.tabId;
+      try { await chrome.debugger.attach({ tabId }, "1.3"); } catch {}
+      await chrome.debugger.sendCommand({ tabId }, "Network.enable", {});
+      return { ok: true };
+    }
+    case "network.stopCapture": {
+      const tabId = params.tabId;
+      try { await chrome.debugger.detach({ tabId }); } catch {}
+      return { ok: true };
+    }
+
+    // ── Sprint 2: Network throttle ─────────────────────────────────────────────
+    case "network.throttle": {
+      const tabId = params.tabId;
+      const presets = {
+        offline:  { offline: true,  downloadThroughput: 0,      uploadThroughput: 0,      latency: 0 },
+        slow3g:   { offline: false, downloadThroughput: 50000,  uploadThroughput: 30000,  latency: 400 },
+        fast3g:   { offline: false, downloadThroughput: 180000, uploadThroughput: 84375,  latency: 150 },
+        slow4g:   { offline: false, downloadThroughput: 400000, uploadThroughput: 200000, latency: 50  },
+        fast4g:   { offline: false, downloadThroughput: 4000000,uploadThroughput: 3000000,latency: 20  },
+        none:     { offline: false, downloadThroughput: -1,     uploadThroughput: -1,     latency: 0  },
+      };
+      const preset = presets[params.preset ?? "none"] ?? presets.none;
+      try { await chrome.debugger.attach({ tabId }, "1.3"); } catch {}
+      await chrome.debugger.sendCommand({ tabId }, "Network.enable", {});
+      await chrome.debugger.sendCommand({ tabId }, "Network.emulateNetworkConditions", preset);
+      return { ok: true, preset: params.preset ?? "none" };
+    }
+
+    // ── Sprint 2: Viewport resize ──────────────────────────────────────────────
+    case "browser.resizeViewport": {
+      const tabId = params.tabId;
+      try { await chrome.debugger.attach({ tabId }, "1.3"); } catch {}
+      await chrome.debugger.sendCommand({ tabId }, "Emulation.setDeviceMetricsOverride", {
+        width:             params.width  ?? 375,
+        height:            params.height ?? 812,
+        deviceScaleFactor: params.deviceScaleFactor ?? 2,
+        mobile:            params.mobile ?? true,
+      });
+      return { ok: true, width: params.width, height: params.height };
+    }
+    case "browser.resetViewport": {
+      const tabId = params.tabId;
+      try { await chrome.debugger.attach({ tabId }, "1.3"); } catch {}
+      await chrome.debugger.sendCommand({ tabId }, "Emulation.clearDeviceMetricsOverride", {});
+      return { ok: true };
+    }
+
     // ── File upload ───────────────────────────────────────────────────────────
     case "scripting.fileUpload": {
       // Use chrome.scripting to set files on input[type=file]
