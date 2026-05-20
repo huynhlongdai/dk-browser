@@ -771,6 +771,166 @@ async function dispatchBridgeCommand(method, params) {
       return { ok: true };
     }
 
+    // ── Hover ─────────────────────────────────────────────────────────────────
+    case "scripting.hover": {
+      const results = await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        world: "MAIN",
+        func: (sel) => {
+          const el = sel ? document.querySelector(sel) : null;
+          if (!el) return { ok: false, reason: "Element not found: " + sel };
+          const rect = el.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+          ["mouseover","mouseenter","mousemove"].forEach(t =>
+            el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, clientX: cx, clientY: cy }))
+          );
+          return { ok: true };
+        },
+        args: [params.selector ?? null],
+      });
+      return results[0]?.result ?? { ok: false };
+    }
+
+    // ── Double click ──────────────────────────────────────────────────────────
+    case "scripting.doubleClick": {
+      const results = await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        world: "MAIN",
+        func: (sel, x, y) => {
+          const el = sel ? document.querySelector(sel) : document.elementFromPoint(x, y);
+          if (!el) return { ok: false, reason: "Element not found" };
+          const rect = el.getBoundingClientRect();
+          const cx = sel ? rect.left + rect.width / 2 : x;
+          const cy = sel ? rect.top + rect.height / 2 : y;
+          ["mousedown","mouseup","click","mousedown","mouseup","click","dblclick"].forEach(t =>
+            el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, clientX: cx, clientY: cy }))
+          );
+          return { ok: true };
+        },
+        args: [params.selector ?? null, params.x ?? 0, params.y ?? 0],
+      });
+      return results[0]?.result ?? { ok: false };
+    }
+
+    // ── Right click ───────────────────────────────────────────────────────────
+    case "scripting.rightClick": {
+      const results = await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        world: "MAIN",
+        func: (sel, x, y) => {
+          const el = sel ? document.querySelector(sel) : document.elementFromPoint(x, y);
+          if (!el) return { ok: false, reason: "Element not found" };
+          const rect = el.getBoundingClientRect();
+          const cx = sel ? rect.left + rect.width / 2 : x;
+          const cy = sel ? rect.top + rect.height / 2 : y;
+          el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: cx, clientY: cy }));
+          return { ok: true };
+        },
+        args: [params.selector ?? null, params.x ?? 0, params.y ?? 0],
+      });
+      return results[0]?.result ?? { ok: false };
+    }
+
+    // ── Wait for text ─────────────────────────────────────────────────────────
+    case "scripting.waitForText": {
+      const { tabId, text, timeout = 10000, selector } = params;
+      const interval = 300;
+      const deadline = Date.now() + timeout;
+      while (Date.now() < deadline) {
+        const res = await chrome.scripting.executeScript({
+          target: { tabId },
+          world: "MAIN",
+          func: (t, sel) => {
+            const root = sel ? document.querySelector(sel) : document.body;
+            return root?.innerText?.includes(t) ?? false;
+          },
+          args: [text, selector ?? null],
+        });
+        if (res[0]?.result === true) return { found: true, text };
+        await new Promise(r => setTimeout(r, interval));
+      }
+      throw new Error(`Text "${text}" not found after ${timeout}ms`);
+    }
+
+    // ── Clear field ───────────────────────────────────────────────────────────
+    case "scripting.clearField": {
+      const results = await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        world: "MAIN",
+        func: (sel) => {
+          const el = document.querySelector(sel);
+          if (!el) return { ok: false, reason: "Element not found: " + sel };
+          const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+          const nativeSetter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+          if (nativeSetter) nativeSetter.call(el, ""); else el.value = "";
+          el.dispatchEvent(new Event("input",  { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+          return { ok: true };
+        },
+        args: [params.selector],
+      });
+      return results[0]?.result ?? { ok: false };
+    }
+
+    // ── Fill form batch ───────────────────────────────────────────────────────
+    case "scripting.fillFormBatch": {
+      const results = await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        world: "MAIN",
+        func: (fields) => {
+          const filled = [], failed = [];
+          for (const { selector, value } of fields) {
+            const el = document.querySelector(selector);
+            if (!el) { failed.push(selector); continue; }
+            const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+            const nativeSetter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+            if (nativeSetter) nativeSetter.call(el, value); else el.value = value;
+            el.dispatchEvent(new Event("input",  { bubbles: true }));
+            el.dispatchEvent(new Event("change", { bubbles: true }));
+            filled.push(selector);
+          }
+          return { filled, failed };
+        },
+        args: [params.fields],
+      });
+      return results[0]?.result ?? { filled: [], failed: [] };
+    }
+
+    // ── Storage (localStorage / sessionStorage) ───────────────────────────────
+    case "scripting.getStorage": {
+      const results = await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        world: "MAIN",
+        func: (type) => {
+          const store = type === "session" ? sessionStorage : localStorage;
+          const data = {};
+          for (let i = 0; i < store.length; i++) {
+            const k = store.key(i);
+            data[k] = store.getItem(k);
+          }
+          return data;
+        },
+        args: [params.type ?? "local"],
+      });
+      return results[0]?.result ?? {};
+    }
+
+    case "scripting.setStorage": {
+      const results = await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        world: "MAIN",
+        func: (type, key, value, action) => {
+          const store = type === "session" ? sessionStorage : localStorage;
+          if (action === "remove") { store.removeItem(key); }
+          else if (action === "clear") { store.clear(); }
+          else { store.setItem(key, value); }
+          return { ok: true, length: store.length };
+        },
+        args: [params.type ?? "local", params.key ?? "", params.value ?? "", params.action ?? "set"],
+      });
+      return results[0]?.result ?? { ok: false };
+    }
+
     // ── File upload ───────────────────────────────────────────────────────────
     case "scripting.fileUpload": {
       // Use chrome.scripting to set files on input[type=file]
@@ -781,7 +941,7 @@ async function dispatchBridgeCommand(method, params) {
       await chrome.tabs.sendMessage(params.tabId, {
         type: "dk_file_upload",
         selector: params.selector ?? "input[type='file']",
-        filePaths: params.filePaths ?? [],
+        fileData: params.fileData ?? [],
       });
       return { ok: true };
     }

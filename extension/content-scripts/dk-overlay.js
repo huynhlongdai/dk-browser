@@ -891,11 +891,10 @@
         if (!input) { sendResponse({ ok: false, reason: "input not found" }); return; }
         try {
           const dt = new DataTransfer();
-          for (const path of (msg.filePaths ?? [])) {
-            const res = await fetch(path);
-            const blob = await res.blob();
-            const name = path.split("/").pop() ?? "file";
-            dt.items.add(new File([blob], name, { type: blob.type }));
+          for (const f of (msg.fileData ?? [])) {
+            const bytes = Uint8Array.from(atob(f.base64), c => c.charCodeAt(0));
+            const blob = new Blob([bytes], { type: f.type ?? "application/octet-stream" });
+            dt.items.add(new File([blob], f.name ?? "file", { type: f.type ?? "application/octet-stream" }));
           }
           Object.defineProperty(input, "files", { value: dt.files, writable: false });
           input.dispatchEvent(new Event("change", { bubbles: true }));

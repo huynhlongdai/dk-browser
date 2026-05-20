@@ -6,6 +6,7 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import http from "http";
+import { readFileSync } from "fs";
 import { ProfileManager } from "./profile-manager.js";
 import {
   navigate,
@@ -549,6 +550,46 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { tabId: { type: "number" }, x: { type: "number" }, y: { type: "number" }, holdMs: { type: "number" } }, required: ["tabId", "x", "y"] } },
   { name: "ext_drag",           description: "Drag from (fromX,fromY) to (toX,toY) with smooth intermediate steps. Great for sliders, sortable lists.",
     inputSchema: { type: "object", properties: { tabId: { type: "number" }, fromX: { type: "number" }, fromY: { type: "number" }, toX: { type: "number" }, toY: { type: "number" }, steps: { type: "number" }, fromSelector: { type: "string" }, toSelector: { type: "string" } }, required: ["tabId"] } },
+  { name: "ext_hover",          description: "Hover over an element to trigger CSS hover states and mouseover events.",
+    inputSchema: { type: "object", properties: { tabId: { type: "number" }, selector: { type: "string", description: "CSS selector of element to hover" } }, required: ["tabId", "selector"] } },
+  { name: "ext_double_click",   description: "Double-click an element or coordinates. Dispatches full dblclick event sequence.",
+    inputSchema: { type: "object", properties: { tabId: { type: "number" }, selector: { type: "string" }, x: { type: "number" }, y: { type: "number" } }, required: ["tabId"] } },
+  { name: "ext_right_click",    description: "Right-click an element or coordinates to trigger contextmenu event.",
+    inputSchema: { type: "object", properties: { tabId: { type: "number" }, selector: { type: "string" }, x: { type: "number" }, y: { type: "number" } }, required: ["tabId"] } },
+
+  // ── Sprint 1: Wait / Clear / Batch fill / Storage ─────────────────────────
+  { name: "ext_wait_for_text",
+    description: "Wait until specific text appears on the page (or inside a selector). Throws if timeout reached.",
+    inputSchema: { type: "object", properties: {
+      tabId:    { type: "number" },
+      text:     { type: "string", description: "Text to wait for" },
+      selector: { type: "string", description: "Optional: scope to this element" },
+      timeout:  { type: "number", description: "Max wait ms (default 10000)" },
+    }, required: ["tabId", "text"] } },
+  { name: "ext_clear_field",
+    description: "Clear the value of an input or textarea (React/Vue compatible). Dispatches input+change events.",
+    inputSchema: { type: "object", properties: { tabId: { type: "number" }, selector: { type: "string" } }, required: ["tabId", "selector"] } },
+  { name: "ext_fill_form_batch",
+    description: "Fill multiple form fields at once. React/Vue/Angular compatible. Pass fields as [{selector, value}] array.",
+    inputSchema: { type: "object", properties: {
+      tabId:  { type: "number" },
+      fields: { type: "array", items: { type: "object", properties: { selector: { type: "string" }, value: { type: "string" } }, required: ["selector", "value"] } },
+    }, required: ["tabId", "fields"] } },
+  { name: "ext_get_storage",
+    description: "Read localStorage or sessionStorage from the current page. Returns key-value object.",
+    inputSchema: { type: "object", properties: {
+      tabId: { type: "number" },
+      type:  { type: "string", enum: ["local", "session"], description: "Storage type (default: local)" },
+    }, required: ["tabId"] } },
+  { name: "ext_set_storage",
+    description: "Write, remove, or clear localStorage/sessionStorage on the current page.",
+    inputSchema: { type: "object", properties: {
+      tabId:   { type: "number" },
+      type:    { type: "string", enum: ["local", "session"] },
+      key:     { type: "string" },
+      value:   { type: "string" },
+      action:  { type: "string", enum: ["set", "remove", "clear"], description: "default: set" },
+    }, required: ["tabId"] } },
 
   // ── Keyboard extras ──────────────────────────────────────────────────────
   { name: "ext_file_upload",    description: "Upload file(s) to an input[type=file] element. Provide absolute file paths.",
@@ -2689,10 +2730,51 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
       await bridge.send("scripting.drag", { tabId: a.tabId, fromX: a.fromX, fromY: a.fromY, toX: a.toX, toY: a.toY, steps: a.steps, fromSelector: a.fromSelector, toSelector: a.toSelector });
       return { content: [{ type: "text", text: `Dragged from (${a.fromX},${a.fromY}) to (${a.toX},${a.toY})` }] };
     }
+    case "ext_hover": {
+      const r = await bridge.send("scripting.hover", { tabId: a.tabId, selector: a.selector }) as { ok: boolean; reason?: string };
+      return { content: [{ type: "text", text: r.ok ? `Hovered "${a.selector}"` : `Hover failed: ${r.reason}` }] };
+    }
+    case "ext_double_click": {
+      const r = await bridge.send("scripting.doubleClick", { tabId: a.tabId, selector: a.selector, x: a.x, y: a.y }) as { ok: boolean };
+      return { content: [{ type: "text", text: r.ok ? `Double-clicked ${a.selector ?? `(${a.x},${a.y})`}` : "Double-click failed" }] };
+    }
+    case "ext_right_click": {
+      const r = await bridge.send("scripting.rightClick", { tabId: a.tabId, selector: a.selector, x: a.x, y: a.y }) as { ok: boolean };
+      return { content: [{ type: "text", text: r.ok ? `Right-clicked ${a.selector ?? `(${a.x},${a.y})`}` : "Right-click failed" }] };
+    }
+    case "ext_wait_for_text": {
+      const r = await bridge.send("scripting.waitForText", { tabId: a.tabId, text: a.text, selector: a.selector, timeout: a.timeout }) as { found: boolean; text: string };
+      return { content: [{ type: "text", text: `Text "${r.text}" found on page` }] };
+    }
+    case "ext_clear_field": {
+      const r = await bridge.send("scripting.clearField", { tabId: a.tabId, selector: a.selector }) as { ok: boolean; reason?: string };
+      return { content: [{ type: "text", text: r.ok ? `Cleared "${a.selector}"` : `Clear failed: ${r.reason}` }] };
+    }
+    case "ext_fill_form_batch": {
+      const r = await bridge.send("scripting.fillFormBatch", { tabId: a.tabId, fields: a.fields }) as { filled: string[]; failed: string[] };
+      const summary = `Filled ${r.filled.length} field(s)${r.failed.length ? `, failed: ${r.failed.join(", ")}` : ""}`;
+      return { content: [{ type: "text", text: summary }] };
+    }
+    case "ext_get_storage": {
+      const r = await bridge.send("scripting.getStorage", { tabId: a.tabId, type: a.type }) as Record<string, string>;
+      const entries = Object.entries(r);
+      const text = entries.length ? entries.map(([k, v]) => `${k} = ${v}`).join("\n") : "(empty)";
+      return { content: [{ type: "text", text }] };
+    }
+    case "ext_set_storage": {
+      const r = await bridge.send("scripting.setStorage", { tabId: a.tabId, type: a.type, key: a.key, value: a.value, action: a.action }) as { ok: boolean; length: number };
+      const action = a.action ?? "set";
+      return { content: [{ type: "text", text: r.ok ? `Storage ${action}: "${a.key}" — ${r.length} key(s) total` : "Storage operation failed" }] };
+    }
 
     // ── Keyboard extras ──────────────────────────────────────────────────────
     case "ext_file_upload": {
-      await bridge.send("scripting.fileUpload", { tabId: a.tabId, selector: a.selector, filePaths: a.filePaths });
+      const fileData = (a.filePaths as string[]).map((p: string) => ({
+        name: p.split("/").pop() ?? "file",
+        base64: readFileSync(p).toString("base64"),
+        type: p.endsWith(".png") ? "image/png" : p.endsWith(".jpg") || p.endsWith(".jpeg") ? "image/jpeg" : p.endsWith(".pdf") ? "application/pdf" : "application/octet-stream",
+      }));
+      await bridge.send("scripting.fileUpload", { tabId: a.tabId, selector: a.selector, fileData });
       return { content: [{ type: "text", text: `File upload triggered: ${(a.filePaths as string[]).join(", ")}` }] };
     }
     case "ext_select_dropdown": {
