@@ -1019,6 +1019,162 @@ async function dispatchBridgeCommand(method, params) {
       return { ok: true };
     }
 
+    // ── Sprint 3: Save PDF ────────────────────────────────────────────────────
+    case "browser.savePdf": {
+      const tabId = params.tabId;
+      try { await chrome.debugger.attach({ tabId }, "1.3"); } catch {}
+      const result = await chrome.debugger.sendCommand({ tabId }, "Page.printToPDF", {
+        printBackground:     true,
+        preferCSSPageSize:   true,
+        transferMode:        "ReturnAsBase64",
+      });
+      return { base64: result.data, mimeType: "application/pdf" };
+    }
+
+    // ── Sprint 3: Data extraction ─────────────────────────────────────────────
+    case "scripting.extractTables": {
+      const r = await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        world: "MAIN",
+        func: () => {
+          return Array.from(document.querySelectorAll("table")).map(t => {
+            const headers = Array.from(t.querySelectorAll("thead th, thead td")).map(h => h.innerText.trim());
+            const rows = Array.from(t.querySelectorAll("tbody tr")).map(tr =>
+              Array.from(tr.querySelectorAll("td, th")).map(td => td.innerText.trim())
+            );
+            return { headers, rows, caption: t.caption?.innerText?.trim() ?? null };
+          });
+        },
+      });
+      return r[0]?.result ?? [];
+    }
+
+    case "scripting.extractMeta": {
+      const r = await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        world: "MAIN",
+        func: () => {
+          const get = (sel) => document.querySelector(sel)?.getAttribute("content") ?? null;
+          const jsonLd = [];
+          document.querySelectorAll('script[type="application/ld+json"]').forEach(s => {
+            try { jsonLd.push(JSON.parse(s.textContent)); } catch {}
+          });
+          return {
+            title:          document.title,
+            description:    get('meta[name="description"]'),
+            ogTitle:        get('meta[property="og:title"]'),
+            ogDescription:  get('meta[property="og:description"]'),
+            ogImage:        get('meta[property="og:image"]'),
+            ogUrl:          get('meta[property="og:url"]'),
+            twitterTitle:   get('meta[name="twitter:title"]'),
+            twitterCard:    get('meta[name="twitter:card"]'),
+            canonical:      document.querySelector('link[rel="canonical"]')?.href ?? null,
+            jsonLd,
+          };
+        },
+      });
+      return r[0]?.result ?? {};
+    }
+
+    case "scripting.extractLinks": {
+      const r = await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        world: "MAIN",
+        func: (onlyExternal) => {
+          const origin = window.location.origin;
+          return Array.from(document.querySelectorAll("a[href]"))
+            .map(a => ({ text: a.innerText.trim().slice(0, 100), href: a.href, external: !a.href.startsWith(origin) }))
+            .filter(l => l.href.startsWith("http"))
+            .filter(l => !onlyExternal || l.external)
+            .slice(0, 200);
+        },
+        args: [params.onlyExternal ?? false],
+      });
+      return r[0]?.result ?? [];
+    }
+
+    case "scripting.extractImages": {
+      const r = await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        world: "MAIN",
+        func: () => {
+          return Array.from(document.querySelectorAll("img")).map(img => ({
+            src: img.src, alt: img.alt, width: img.naturalWidth, height: img.naturalHeight,
+          })).filter(i => i.src.startsWith("http")).slice(0, 100);
+        },
+      });
+      return r[0]?.result ?? [];
+    }
+
+    // ── Sprint 3: Accessibility tree ──────────────────────────────────────────
+    case "scripting.accessibilityTree": {
+      const tabId = params.tabId;
+      try { await chrome.debugger.attach({ tabId }, "1.3"); } catch {}
+      const { nodes } = await chrome.debugger.sendCommand({ tabId }, "Accessibility.getFullAXTree", {});
+      const maxNodes = params.maxNodes ?? 150;
+      const filtered = nodes
+        .filter(n => n.role?.value && n.role.value !== "none" && n.role.value !== "generic")
+        .slice(0, maxNodes)
+        .map(n => ({
+          role: n.role?.value,
+          name: n.name?.value ?? null,
+          description: n.description?.value ?? null,
+          nodeId: n.nodeId,
+        }));
+      return filtered;
+    }
+
+    // ── Sprint 3: Storage export/import ──────────────────────────────────────
+    case "scripting.exportStorage": {
+      const r = await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        world: "MAIN",
+        func: () => {
+          const local = {}, session = {};
+          for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); local[k] = localStorage.getItem(k); }
+          for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); session[k] = sessionStorage.getItem(k); }
+          return { local, session, url: window.location.origin };
+        },
+      });
+      return r[0]?.result ?? { local: {}, session: {} };
+    }
+
+    case "scripting.importStorage": {
+      const r = await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        world: "MAIN",
+        func: (data) => {
+          if (data.local) Object.entries(data.local).forEach(([k, v]) => localStorage.setItem(k, v));
+          if (data.session) Object.entries(data.session).forEach(([k, v]) => sessionStorage.setItem(k, v));
+          return { localKeys: localStorage.length, sessionKeys: sessionStorage.length };
+        },
+        args: [params.data],
+      });
+      return r[0]?.result ?? { localKeys: 0, sessionKeys: 0 };
+    }
+
+    // ── Sprint 3: Media control ───────────────────────────────────────────────
+    case "scripting.mediaControl": {
+      const r = await chrome.scripting.executeScript({
+        target: { tabId: params.tabId },
+        world: "MAIN",
+        func: (action) => {
+          const media = Array.from(document.querySelectorAll("video, audio"));
+          let count = 0;
+          for (const m of media) {
+            if (action === "pause")  { m.pause(); count++; }
+            else if (action === "play")   { m.play().catch(() => {}); count++; }
+            else if (action === "mute")   { m.muted = true; count++; }
+            else if (action === "unmute") { m.muted = false; count++; }
+            else if (action === "lock")   { Object.defineProperty(m, "play", { value: () => Promise.resolve(), writable: false }); count++; }
+          }
+          return { action, affected: count };
+        },
+        args: [params.action],
+      });
+      return r[0]?.result ?? { action: params.action, affected: 0 };
+    }
+
     // ── File upload ───────────────────────────────────────────────────────────
     case "scripting.fileUpload": {
       // Use chrome.scripting to set files on input[type=file]

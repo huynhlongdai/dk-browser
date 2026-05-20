@@ -642,6 +642,53 @@ const TOOLS = [
       tabId: { type: "number" },
     }, required: ["tabId"] } },
 
+  // ── Sprint 3: PDF & Data Extraction ──────────────────────────────────────
+  { name: "ext_save_pdf",
+    description: "Print the current page to PDF and return base64 encoded content.",
+    inputSchema: { type: "object", properties: { tabId: { type: "number" } }, required: ["tabId"] } },
+  { name: "ext_extract_tables",
+    description: "Extract all <table> elements from page as structured JSON ({headers, rows, caption}).",
+    inputSchema: { type: "object", properties: { tabId: { type: "number" } }, required: ["tabId"] } },
+  { name: "ext_extract_meta",
+    description: "Extract OG/Twitter Card/JSON-LD metadata from the current page.",
+    inputSchema: { type: "object", properties: { tabId: { type: "number" } }, required: ["tabId"] } },
+  { name: "ext_extract_links",
+    description: "Extract all links from the page as [{text, href, external}] array.",
+    inputSchema: { type: "object", properties: {
+      tabId:        { type: "number" },
+      onlyExternal: { type: "boolean", description: "Only return external links (default false)" },
+    }, required: ["tabId"] } },
+  { name: "ext_extract_images",
+    description: "Extract all images from the page as [{src, alt, width, height}] array.",
+    inputSchema: { type: "object", properties: { tabId: { type: "number" } }, required: ["tabId"] } },
+
+  // ── Sprint 3: Accessibility Tree ──────────────────────────────────────────
+  { name: "ext_accessibility_tree",
+    description: "Get full ARIA accessibility tree with roles, names, descriptions. More structured than DOM snapshot.",
+    inputSchema: { type: "object", properties: {
+      tabId:    { type: "number" },
+      maxNodes: { type: "number", description: "Max nodes to return (default 150)" },
+    }, required: ["tabId"] } },
+
+  // ── Sprint 3: Storage Export/Import ───────────────────────────────────────
+  { name: "ext_export_storage",
+    description: "Export all localStorage + sessionStorage as JSON. Use to backup/restore browser session.",
+    inputSchema: { type: "object", properties: { tabId: { type: "number" } }, required: ["tabId"] } },
+  { name: "ext_import_storage",
+    description: "Import localStorage/sessionStorage from a JSON object (previously exported).",
+    inputSchema: { type: "object", properties: {
+      tabId: { type: "number" },
+      data:  { type: "object", description: "{local: {key:val}, session: {key:val}}" },
+    }, required: ["tabId", "data"] } },
+
+  // ── Sprint 3: Media Control ────────────────────────────────────────────────
+  { name: "ext_media_control",
+    description: "Control all video/audio elements on the page: pause, play, mute, unmute, lock.",
+    inputSchema: { type: "object", properties: {
+      tabId:  { type: "number" },
+      action: { type: "string", enum: ["pause", "play", "mute", "unmute", "lock"], description: "Action to perform on all media" },
+    }, required: ["tabId", "action"] } },
+
   // ── Keyboard extras ──────────────────────────────────────────────────────
   { name: "ext_file_upload",    description: "Upload file(s) to an input[type=file] element. Provide absolute file paths.",
     inputSchema: { type: "object", properties: { tabId: { type: "number" }, selector: { type: "string" }, filePaths: { type: "array", items: { type: "string" } } }, required: ["tabId", "filePaths"] } },
@@ -2857,6 +2904,66 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
     case "ext_reset_viewport": {
       const r = await bridge.send("browser.resetViewport", { tabId: a.tabId }) as { ok: boolean };
       return { content: [{ type: "text", text: r.ok ? "Viewport reset to desktop" : "Reset failed" }] };
+    }
+
+    // ── Sprint 3: PDF ─────────────────────────────────────────────────────────
+    case "ext_save_pdf": {
+      const r = await bridge.send("browser.savePdf", { tabId: a.tabId }) as { base64: string; mimeType: string };
+      const sizeKb = Math.round(r.base64.length * 0.75 / 1024);
+      return { content: [{ type: "text", text: `PDF generated: ${sizeKb} KB (base64 length: ${r.base64.length})` }, { type: "text", text: r.base64 }] };
+    }
+
+    // ── Sprint 3: Data Extraction ─────────────────────────────────────────────
+    case "ext_extract_tables": {
+      const tables = await bridge.send("scripting.extractTables", { tabId: a.tabId }) as Array<{headers:string[];rows:string[][];caption:string|null}>;
+      if (!tables.length) return { content: [{ type: "text", text: "No tables found" }] };
+      const text = tables.map((t, i) => {
+        const header = t.caption ? `Table ${i+1}: ${t.caption}` : `Table ${i+1}`;
+        const cols = t.headers.length ? `Headers: ${t.headers.join(" | ")}` : "";
+        const rows = t.rows.slice(0, 10).map(r => r.join(" | ")).join("\n");
+        return [header, cols, rows].filter(Boolean).join("\n");
+      }).join("\n\n");
+      return { content: [{ type: "text", text: `${tables.length} table(s):\n\n${text}` }] };
+    }
+    case "ext_extract_meta": {
+      const meta = await bridge.send("scripting.extractMeta", { tabId: a.tabId }) as Record<string, unknown>;
+      const lines = Object.entries(meta).filter(([,v]) => v !== null && (typeof v !== "object" || Object.keys(v as object).length)).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v).slice(0, 200) : v}`);
+      return { content: [{ type: "text", text: lines.join("\n") }] };
+    }
+    case "ext_extract_links": {
+      const links = await bridge.send("scripting.extractLinks", { tabId: a.tabId, onlyExternal: a.onlyExternal }) as Array<{text:string;href:string;external:boolean}>;
+      const text = links.map(l => `[${l.external ? "EXT" : "INT"}] ${l.text || "(no text)"}\n  ${l.href}`).join("\n");
+      return { content: [{ type: "text", text: `${links.length} link(s):\n${text}` }] };
+    }
+    case "ext_extract_images": {
+      const imgs = await bridge.send("scripting.extractImages", { tabId: a.tabId }) as Array<{src:string;alt:string;width:number;height:number}>;
+      const text = imgs.map(i => `${i.width}x${i.height} — ${i.alt || "(no alt)"}\n  ${i.src}`).join("\n");
+      return { content: [{ type: "text", text: `${imgs.length} image(s):\n${text}` }] };
+    }
+
+    // ── Sprint 3: Accessibility Tree ──────────────────────────────────────────
+    case "ext_accessibility_tree": {
+      const nodes = await bridge.send("scripting.accessibilityTree", { tabId: a.tabId, maxNodes: a.maxNodes }) as Array<{role:string;name:string|null;description:string|null;nodeId:string}>;
+      const text = nodes.map(n => `[${n.role}] ${n.name ?? "(unnamed)"}${n.description ? ` — ${n.description}` : ""}`).join("\n");
+      return { content: [{ type: "text", text: `${nodes.length} accessible node(s):\n${text}` }] };
+    }
+
+    // ── Sprint 3: Storage Export/Import ───────────────────────────────────────
+    case "ext_export_storage": {
+      const data = await bridge.send("scripting.exportStorage", { tabId: a.tabId }) as {local:Record<string,string>;session:Record<string,string>;url:string};
+      const localCount = Object.keys(data.local).length;
+      const sessionCount = Object.keys(data.session).length;
+      return { content: [{ type: "text", text: `Storage exported from ${data.url}: ${localCount} localStorage, ${sessionCount} sessionStorage keys` }, { type: "text", text: JSON.stringify(data) }] };
+    }
+    case "ext_import_storage": {
+      const r = await bridge.send("scripting.importStorage", { tabId: a.tabId, data: a.data }) as {localKeys:number;sessionKeys:number};
+      return { content: [{ type: "text", text: `Storage imported: ${r.localKeys} localStorage, ${r.sessionKeys} sessionStorage keys` }] };
+    }
+
+    // ── Sprint 3: Media Control ────────────────────────────────────────────────
+    case "ext_media_control": {
+      const r = await bridge.send("scripting.mediaControl", { tabId: a.tabId, action: a.action }) as {action:string;affected:number};
+      return { content: [{ type: "text", text: `Media ${r.action}: ${r.affected} element(s) affected` }] };
     }
 
     // ── Keyboard extras ──────────────────────────────────────────────────────
