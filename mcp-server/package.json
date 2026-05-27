@@ -1,6 +1,6 @@
 {
   "name": "dk-browser-mcp",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "DK Browser MCP Server — multi-profile browser control for AI agents. Compatible with Windsurf, Cursor, VS Code.",
   "type": "module",
   "main": "dist/index.js",

@@ -59,15 +59,21 @@ import { fingerprintManager, type FingerprintPlatform } from "./fingerprint-mana
 import { solveCaptcha, detectCaptcha, loadCaptchaConfig, saveCaptchaConfig, type CaptchaBackend } from "./captcha-solver.js";
 import { solveWithAI, loadAIConfig, saveAIConfig, AI_PROVIDER_DEFAULTS, type AIProvider } from "./captcha-ai-solver.js";
 import { runLighthouseAudit, type AuditCategory } from "./lighthouse-auditor.js";
+import { GpmAdapter, listGpmProviders, type GpmProvider } from "./gpm-adapter.js";
+import { actionRecorder } from "./action-recorder.js";
 
 const profileManager = new ProfileManager();
 const bridge = new ExtensionBridge(9009);
 let activeProfileId: string | null = null;
 
+// GPM adapters for antidetect browsers
+const gpmAdapters = new Map<string, GpmAdapter>();
+const gpmCdpClients = new Map<string, { cdpClient: import("./cdp-client.js").CdpClient; port: number }>();
+
 executionLogger.startSession();
 
 const server = new Server(
-  { name: "dk-browser", version: "0.3.0" },
+  { name: "dk-browser", version: "0.4.0" },
   { capabilities: { tools: {} } }
 );
 
@@ -1553,12 +1559,156 @@ const TOOLS = [
       required: ["profileId", "steps"],
     },
   },
+
+  // ── GPMLogin / GPMGlobal tools ──
+  {
+    name: "gpm_list_providers",
+    description: "List available GPM providers (GPMLogin, GPMGlobal) and their connection status",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "gpm_list_profiles",
+    description: "List all profiles from a GPM provider (GPMLogin or GPMGlobal)",
+    inputSchema: {
+      type: "object",
+      properties: {
+        provider: {
+          type: "string",
+          enum: ["gpmlogin", "gpmglobal"],
+          description: "GPM provider to query",
+        },
+      },
+      required: ["provider"],
+    },
+  },
+  {
+    name: "gpm_start_profile",
+    description: "Start a GPM antidetect browser profile and connect via CDP. Returns profileId for use with browser_* tools.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        provider: {
+          type: "string",
+          enum: ["gpmlogin", "gpmglobal"],
+          description: "GPM provider",
+        },
+        profileId: { type: "string", description: "GPM profile ID to start" },
+      },
+      required: ["provider", "profileId"],
+    },
+  },
+  {
+    name: "gpm_stop_profile",
+    description: "Stop a running GPM antidetect browser profile",
+    inputSchema: {
+      type: "object",
+      properties: {
+        provider: {
+          type: "string",
+          enum: ["gpmlogin", "gpmglobal"],
+          description: "GPM provider",
+        },
+        profileId: { type: "string", description: "GPM profile ID to stop" },
+      },
+      required: ["provider", "profileId"],
+    },
+  },
+  {
+    name: "gpm_connect_existing",
+    description: "Connect to an already-running GPM profile by its debugging port. Use when GPM profile was started externally.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        profileId: { type: "string", description: "A unique ID to reference this connection" },
+        debugPort: { type: "number", description: "Remote debugging port of the running browser" },
+      },
+      required: ["profileId", "debugPort"],
+    },
+  },
+
+  // ── Action Recorder tools ──
+  {
+    name: "recorder_start",
+    description: "Start recording browser actions on a profile. Captures clicks, typing, navigation, scrolls and converts them into replayable workflow steps.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        profileId: { type: "string", description: "Profile ID to record (dk-browser or gpm-*)" },
+        sessionId: { type: "string", description: "Optional custom session ID" },
+      },
+      required: ["profileId"],
+    },
+  },
+  {
+    name: "recorder_stop",
+    description: "Stop recording and get all captured actions",
+    inputSchema: {
+      type: "object",
+      properties: {
+        sessionId: { type: "string", description: "Recording session ID" },
+      },
+      required: ["sessionId"],
+    },
+  },
+  {
+    name: "recorder_pause",
+    description: "Pause recording (can be resumed later)",
+    inputSchema: {
+      type: "object",
+      properties: {
+        sessionId: { type: "string", description: "Recording session ID" },
+      },
+      required: ["sessionId"],
+    },
+  },
+  {
+    name: "recorder_resume",
+    description: "Resume a paused recording",
+    inputSchema: {
+      type: "object",
+      properties: {
+        sessionId: { type: "string", description: "Recording session ID" },
+      },
+      required: ["sessionId"],
+    },
+  },
+  {
+    name: "recorder_get_actions",
+    description: "Get recorded actions from a session (as workflow steps)",
+    inputSchema: {
+      type: "object",
+      properties: {
+        sessionId: { type: "string", description: "Recording session ID" },
+        format: {
+          type: "string",
+          enum: ["workflow", "flow", "raw"],
+          description: "Output format: 'workflow' for ProfileOS format, 'flow' for dk-browser FlowStep format, 'raw' for raw events (default: workflow)",
+        },
+      },
+      required: ["sessionId"],
+    },
+  },
+  {
+    name: "recorder_list_sessions",
+    description: "List all recording sessions",
+    inputSchema: { type: "object", properties: {} },
+  },
 ];
 
 async function callToolDispatcher(name: string, a: Record<string, unknown>) {
   try {
     if (name.startsWith("ext_")) {
       return await handleBridgeTool(name, a);
+    }
+
+    // GPM tools
+    if (name.startsWith("gpm_")) {
+      return await handleGpmTool(name, a);
+    }
+
+    // Recorder tools
+    if (name.startsWith("recorder_")) {
+      return await handleRecorderTool(name, a);
     }
 
     switch (name) {
@@ -1608,7 +1758,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_navigate": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const result = await navigate(client, {
           profileId: a.profileId as string,
           url: a.url as string,
@@ -1620,7 +1770,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_screenshot": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const result = await screenshot(client, {
           profileId: a.profileId as string,
           fullPage: a.fullPage as boolean | undefined,
@@ -1635,7 +1785,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_click": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const result = await click(client, {
           profileId: a.profileId as string,
           selector: a.selector as string | undefined,
@@ -1654,7 +1804,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_type": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const result = await typeText(client, {
           profileId: a.profileId as string,
           selector: a.selector as string | undefined,
@@ -1667,7 +1817,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_scroll": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         await scroll(client, {
           profileId: a.profileId as string,
           x: a.x as number | undefined,
@@ -1679,7 +1829,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_extract": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const result = await extractContent(client, {
           profileId: a.profileId as string,
           selector: a.selector as string | undefined,
@@ -1691,7 +1841,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_evaluate": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const result = await evaluateJs(client, a.expression as string);
         return {
           content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
@@ -1699,7 +1849,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_page_info": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const info = await getPageInfo(client);
         return {
           content: [{ type: "text", text: JSON.stringify(info, null, 2) }],
@@ -1710,7 +1860,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
         const actions = a.actions as ParallelAction[];
         const results = await Promise.allSettled(
           actions.map(async (action) => {
-            const client = await profileManager.ensureProfileRunning(action.profileId);
+            const client = await resolveCdpClient(action.profileId);
             const actionArgs = { profileId: action.profileId, ...action.params };
             switch (action.method) {
               case "browser_navigate":
@@ -1745,31 +1895,31 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_close_tab": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         await closeTab(client);
         return { content: [{ type: "text", text: `Tab closed in profile "${a.profileId}"` }] };
       }
 
       case "browser_reload": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         await reload(client);
         return { content: [{ type: "text", text: `Page reloaded in profile "${a.profileId}"` }] };
       }
 
       case "browser_back": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const result = await goBack(client);
         return { content: [{ type: "text", text: `Navigated back to ${result.url}` }] };
       }
 
       case "browser_forward": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const result = await goForward(client);
         return { content: [{ type: "text", text: `Navigated forward to ${result.url}` }] };
       }
 
       case "browser_key_press": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const result = await keyPress(client, {
           profileId: a.profileId as string,
           key: a.key as string,
@@ -1778,7 +1928,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_wait_for_element": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const result = await waitForElement(client, {
           profileId: a.profileId as string,
           selector: a.selector as string,
@@ -1788,7 +1938,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_scroll_to_element": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const result = await scrollToElement(client, {
           profileId: a.profileId as string,
           selector: a.selector as string,
@@ -1797,7 +1947,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_get_cookies": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const result = await getCookies(client, {
           profileId: a.profileId as string,
           urls: a.urls as string[] | undefined,
@@ -1806,7 +1956,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_set_cookies": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const result = await setCookies(client, {
           profileId: a.profileId as string,
           cookies: a.cookies as Array<{ name: string; value: string; domain?: string; path?: string; httpOnly?: boolean; secure?: boolean; sameSite?: "Strict" | "Lax" | "None"; expires?: number }>,
@@ -1815,7 +1965,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_drag": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const result = await drag(client, {
           profileId: a.profileId as string,
           fromSelector: a.fromSelector as string | undefined,
@@ -1830,7 +1980,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_file_upload": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const result = await fileUpload(client, {
           profileId: a.profileId as string,
           selector: a.selector as string,
@@ -1840,7 +1990,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_select_dropdown": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const result = await selectDropdown(client, {
           profileId: a.profileId as string,
           selector: a.selector as string,
@@ -1852,7 +2002,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_switch_to_frame": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const result = await switchToFrame(client, {
           profileId: a.profileId as string,
           selector: a.selector as string | undefined,
@@ -1864,19 +2014,19 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_switch_to_main": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         await switchToMainFrame(client);
         return { content: [{ type: "text", text: `Switched back to main frame` }] };
       }
 
       case "browser_accept_alert": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         await acceptAlert(client);
         return { content: [{ type: "text", text: `Alert accepted in profile "${a.profileId}"` }] };
       }
 
       case "browser_dismiss_alert": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         await dismissAlert(client);
         return { content: [{ type: "text", text: `Alert dismissed in profile "${a.profileId}"` }] };
       }
@@ -1970,7 +2120,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
 
         const results = await Promise.allSettled(
           runningProfiles.map(async (p) => {
-            const client = await profileManager.ensureProfileRunning(p.id);
+            const client = await resolveCdpClient(p.id);
             const actionArgs = { profileId: p.id, ...params };
             switch (method) {
               case "browser_navigate": return navigate(client, actionArgs as Parameters<typeof navigate>[1]);
@@ -2031,7 +2181,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_checkpoint": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const info = await getPageInfo(client);
         const cookieResult = await getCookies(client, { profileId: a.profileId as string });
         const vars = executionLogger.getAllVariables();
@@ -2052,7 +2202,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
         const cp = errorRecovery.getCheckpoint(a.profileId as string);
         if (!cp) return { content: [{ type: "text", text: "No checkpoint found." }] };
 
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         await navigate(client, { profileId: a.profileId as string, url: cp.url });
         if (cp.cookies && Array.isArray(cp.cookies) && cp.cookies.length > 0) {
           await setCookies(client, { profileId: a.profileId as string, cookies: cp.cookies as never[] });
@@ -2137,7 +2287,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "device_emulate": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const device = getDevicePreset(a.device as string);
         if (!device) throw new Error(`Unknown device: ${a.device}. Use device_list to see options.`);
 
@@ -2192,7 +2342,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
           const pid = profileIds[i];
           const bounds = positions[i];
           try {
-            const client = await profileManager.ensureProfileRunning(pid);
+            const client = await resolveCdpClient(pid);
             const targetInfo = await client.send("Target.getTargetInfo", {}) as { targetInfo: { targetId: string } };
             const { windowId } = await client.send("Browser.getWindowForTarget", {
               targetId: targetInfo.targetInfo.targetId,
@@ -2285,7 +2435,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "image_search": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const result = await imageSearch.findBySelector(
           client,
           a.templateSelector as string,
@@ -2333,7 +2483,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "captcha_detect": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const detected = await detectCaptcha(client);
         return { content: [{ type: "text", text: [
           `CAPTCHA detection result:`,
@@ -2345,7 +2495,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "captcha_solve": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const pageInfo = await client.send("Runtime.evaluate", {
           expression: "location.href",
           returnByValue: true,
@@ -2386,7 +2536,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "fingerprint_apply": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const fpPlatform = a.platform as FingerprintPlatform | undefined;
         if (a.reset) fingerprintManager.reset(a.profileId as string, fpPlatform ?? "auto");
         const fp = await fingerprintManager.inject(client, a.profileId as string, fpPlatform);
@@ -2456,7 +2606,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_mouse_hold": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const result = await mouseHold(client, {
           x: a.x as number,
           y: a.y as number,
@@ -2466,7 +2616,7 @@ async function callToolDispatcher(name: string, a: Record<string, unknown>) {
       }
 
       case "browser_flow": {
-        const client = await profileManager.ensureProfileRunning(a.profileId as string);
+        const client = await resolveCdpClient(a.profileId as string);
         const steps = a.steps as FlowStep[];
         const results = await executeFlow(client, a.profileId as string, steps);
 
@@ -3102,6 +3252,182 @@ async function handleBridgeTool(name: string, a: Record<string, unknown>) {
   }
 }
 
+/** Resolve a CdpClient — handles both dk-browser profiles and GPM profiles */
+async function resolveCdpClient(profileId: string): Promise<import("./cdp-client.js").CdpClient> {
+  // Check GPM connections first
+  const gpmEntry = gpmCdpClients.get(profileId);
+  if (gpmEntry) return gpmEntry.cdpClient;
+
+  // Fallback to dk-browser profile manager
+  return resolveCdpClient(profileId);
+}
+
+async function handleGpmTool(name: string, a: Record<string, unknown>): Promise<{ content: { type: string; text: string }[] }> {
+  switch (name) {
+    case "gpm_list_providers": {
+      const providers = await listGpmProviders();
+      const text = providers.map(p =>
+        `${p.provider}: ${p.reachable ? "✓ online" : "✗ offline"} (${p.apiUrl})`
+      ).join("\n");
+      return { content: [{ type: "text", text: text || "No GPM providers configured" }] };
+    }
+
+    case "gpm_list_profiles": {
+      const provider = a.provider as GpmProvider;
+      const adapter = new GpmAdapter(provider);
+      const profiles = await adapter.listProfiles();
+      if (profiles.length === 0) {
+        return { content: [{ type: "text", text: `No profiles found in ${provider}` }] };
+      }
+      const text = profiles.map(p =>
+        `${p.id} — ${p.name}${p.group_name ? ` [${p.group_name}]` : ""}${p.browser_type ? ` (${p.browser_type})` : ""}`
+      ).join("\n");
+      return { content: [{ type: "text", text: `${profiles.length} profiles in ${provider}:\n${text}` }] };
+    }
+
+    case "gpm_start_profile": {
+      const provider = a.provider as GpmProvider;
+      const profileId = a.profileId as string;
+      const adapter = new GpmAdapter(provider);
+      gpmAdapters.set(`${provider}-${profileId}`, adapter);
+
+      const { profile, cdpClient } = await adapter.launchAndConnect(profileId);
+      const gpmProfileId = `gpm-${profileId}`;
+      gpmCdpClients.set(gpmProfileId, { cdpClient, port: profile.debugPort });
+
+      return {
+        content: [{
+          type: "text",
+          text: `GPM profile started:\n` +
+            `  Provider: ${provider}\n` +
+            `  Profile: ${profileId}\n` +
+            `  Debug port: ${profile.debugPort}\n` +
+            `  CDP ID: ${gpmProfileId} (use this with browser_* tools)`,
+        }],
+      };
+    }
+
+    case "gpm_stop_profile": {
+      const provider = a.provider as GpmProvider;
+      const profileId = a.profileId as string;
+      const adapter = gpmAdapters.get(`${provider}-${profileId}`) ?? new GpmAdapter(provider);
+
+      await adapter.stopProfile(profileId);
+
+      const gpmProfileId = `gpm-${profileId}`;
+      const entry = gpmCdpClients.get(gpmProfileId);
+      if (entry) {
+        entry.cdpClient.close();
+        gpmCdpClients.delete(gpmProfileId);
+      }
+      gpmAdapters.delete(`${provider}-${profileId}`);
+
+      return { content: [{ type: "text", text: `GPM profile ${profileId} stopped` }] };
+    }
+
+    case "gpm_connect_existing": {
+      const profileId = a.profileId as string;
+      const debugPort = a.debugPort as number;
+      const { CdpClient } = await import("./cdp-client.js");
+      const cdpClient = new CdpClient(debugPort, profileId);
+      await cdpClient.connect();
+      gpmCdpClients.set(profileId, { cdpClient, port: debugPort });
+      return {
+        content: [{
+          type: "text",
+          text: `Connected to browser on port ${debugPort} as "${profileId}". Use this ID with browser_* tools.`,
+        }],
+      };
+    }
+
+    default:
+      throw new Error(`Unknown GPM tool: ${name}`);
+  }
+}
+
+async function handleRecorderTool(name: string, a: Record<string, unknown>): Promise<{ content: { type: string; text: string }[] }> {
+  switch (name) {
+    case "recorder_start": {
+      const profileId = a.profileId as string;
+      const cdpClient = await resolveCdpClient(profileId);
+      const session = await actionRecorder.startRecording(cdpClient, profileId, a.sessionId as string | undefined);
+      return {
+        content: [{
+          type: "text",
+          text: `Recording started!\n  Session: ${session.id}\n  Profile: ${profileId}\n\nPerform actions in the browser. Use recorder_stop to finish and get the workflow.`,
+        }],
+      };
+    }
+
+    case "recorder_stop": {
+      const sessionId = a.sessionId as string;
+      const session = actionRecorder.stopRecording(sessionId);
+      if (!session) {
+        return { content: [{ type: "text", text: `Session ${sessionId} not found` }] };
+      }
+      const steps = actionRecorder.toWorkflowSteps(sessionId);
+      return {
+        content: [{
+          type: "text",
+          text: `Recording stopped! ${session.actions.length} actions captured.\n\nWorkflow steps:\n${JSON.stringify(steps, null, 2)}`,
+        }],
+      };
+    }
+
+    case "recorder_pause": {
+      actionRecorder.pauseRecording(a.sessionId as string);
+      return { content: [{ type: "text", text: `Recording paused: ${a.sessionId}` }] };
+    }
+
+    case "recorder_resume": {
+      actionRecorder.resumeRecording(a.sessionId as string);
+      return { content: [{ type: "text", text: `Recording resumed: ${a.sessionId}` }] };
+    }
+
+    case "recorder_get_actions": {
+      const sessionId = a.sessionId as string;
+      const format = (a.format as string) ?? "workflow";
+      const session = actionRecorder.getSession(sessionId);
+      if (!session) {
+        return { content: [{ type: "text", text: `Session ${sessionId} not found` }] };
+      }
+
+      let output: unknown;
+      switch (format) {
+        case "flow":
+          output = actionRecorder.toFlowSteps(sessionId);
+          break;
+        case "raw":
+          output = session.actions;
+          break;
+        default:
+          output = actionRecorder.toWorkflowSteps(sessionId);
+      }
+
+      return {
+        content: [{
+          type: "text",
+          text: `${session.actions.length} actions (${session.status}):\n${JSON.stringify(output, null, 2)}`,
+        }],
+      };
+    }
+
+    case "recorder_list_sessions": {
+      const sessions = actionRecorder.listSessions();
+      if (sessions.length === 0) {
+        return { content: [{ type: "text", text: "No recording sessions" }] };
+      }
+      const text = sessions.map(s =>
+        `${s.id} [${s.status}] — ${s.actions.length} actions (profile: ${s.profileId})`
+      ).join("\n");
+      return { content: [{ type: "text", text }] };
+    }
+
+    default:
+      throw new Error(`Unknown recorder tool: ${name}`);
+  }
+}
+
 async function main() {
   const httpPort = process.env.DK_HTTP_PORT ? parseInt(process.env.DK_HTTP_PORT) : null;
 
@@ -3123,7 +3449,7 @@ async function main() {
         const transport = new SSEServerTransport("/message", res);
         sseTransports.set(transport.sessionId, transport);
         res.on("close", () => sseTransports.delete(transport.sessionId));
-        const sseServer = new Server({ name: "dk-browser", version: "0.3.0" }, { capabilities: { tools: {} } });
+        const sseServer = new Server({ name: "dk-browser", version: "0.4.0" }, { capabilities: { tools: {} } });
         configureServer(sseServer);
         await sseServer.connect(transport);
         process.stderr.write(`[sse] Client connected: ${transport.sessionId}\n`);
@@ -3137,7 +3463,7 @@ async function main() {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({
           name: "dk-browser-mcp",
-          version: "0.3.0",
+          version: "0.4.0",
           transport: "SSE",
           endpoints: { sse: "/sse", message: "/message" },
           bridge: { connected: bridge.isConnected, port: bridge.port },

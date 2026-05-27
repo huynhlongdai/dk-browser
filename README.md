@@ -2,7 +2,7 @@
 
 > **Tự động hóa trình duyệt đa profile qua MCP — tích hợp với Windsurf, Cursor, VS Code, Claude Desktop và mọi AI agent hỗ trợ MCP.**
 
-[![version](https://img.shields.io/badge/version-0.3.0-blue)](https://github.com/huynhlongdai/dk-browser)
+[![version](https://img.shields.io/badge/version-0.4.0-blue)](https://github.com/huynhlongdai/dk-browser)
 [![MCP](https://img.shields.io/badge/protocol-MCP%20stdio%20%7C%20SSE-green)](https://modelcontextprotocol.io)
 [![license](https://img.shields.io/badge/license-MIT-lightgrey)](#)
 
@@ -181,6 +181,26 @@ npm run build
 | `ext_recipe_list` | Liệt kê recipes |
 | `ext_recipe_export` / `ext_recipe_import` | Chia sẻ recipes |
 
+### GPMLogin / GPMGlobal (Antidetect Browser)
+
+| Tool | Mô tả |
+|------|-------|
+| `gpm_list_providers` | Liệt kê GPM providers (GPMLogin, GPMGlobal) và trạng thái |
+| `gpm_list_profiles` | Liệt kê profiles từ GPMLogin/GPMGlobal |
+| `gpm_start_profile` | Mở profile antidetect và kết nối CDP |
+| `gpm_stop_profile` | Đóng profile antidetect |
+| `gpm_connect_existing` | Kết nối vào profile GPM đang chạy sẵn (theo debug port) |
+
+### Action Recorder (Ghi thao tác → Workflow)
+
+| Tool | Mô tả |
+|------|-------|
+| `recorder_start` | Bắt đầu ghi thao tác trên browser |
+| `recorder_stop` | Dừng ghi và trả về workflow steps |
+| `recorder_pause` / `recorder_resume` | Tạm dừng / tiếp tục ghi |
+| `recorder_get_actions` | Lấy thao tác đã ghi (format: workflow, flow, raw) |
+| `recorder_list_sessions` | Liệt kê các phiên ghi |
+
 ---
 
 ## Ví dụ sử dụng
@@ -205,6 +225,21 @@ Lưu lại các bước vừa thực hiện thành recipe tên "daily-check"
 Chạy recipe "daily-check"
 ```
 
+**Dùng GPMLogin profile:**
+```
+Liệt kê profiles từ GPMLogin, mở profile "abc123", vào https://x.com
+```
+
+**Ghi thao tác tạo workflow:**
+```
+Bắt đầu ghi thao tác trên profile "work". Tôi sẽ thao tác trong browser, sau đó dừng ghi và cho tôi workflow JSON.
+```
+
+**AI tự thao tác và sinh workflow:**
+```
+Dùng GPMLogin mở profile "test1", vào https://x.com, thực hiện đăng nhập và ghi lại tất cả thao tác thành workflow.
+```
+
 ---
 
 ## Biến môi trường
@@ -215,6 +250,10 @@ Chạy recipe "daily-check"
 | `BASE_DEBUG_PORT` | `9222` | Port CDP đầu tiên (tăng dần theo profile) |
 | `WS_BRIDGE_PORT` | `9009` | Port WebSocket bridge với extension |
 | `DK_HTTP_PORT` | *(unset)* | Set để expose SSE endpoint thay vì stdio (ví dụ: `8808`) |
+| `GPMLOGIN_API_URL` | `http://127.0.0.1:19995` | GPMLogin API endpoint |
+| `GPMLOGIN_API_VERSION` | `v3` | GPMLogin API version |
+| `GPMGLOBAL_API_URL` | `http://127.0.0.1:9495` | GPMGlobal API endpoint |
+| `GPMGLOBAL_API_VERSION` | `v1` | GPMGlobal API version |
 
 ---
 
